@@ -692,6 +692,58 @@ export interface PaymentBreakdownEntry {
   reference?: string; // MOMO ref, card last-4, etc.
 }
 
+/**
+ * Apply (or replace) a manager-approved discount on an unpaid order.
+ * The discount comes off orders.total, so the payment, receipt and revenue all
+ * use the discounted amount. Re-applying replaces the previous discount; an
+ * amount of 0 removes it. Needs migration 082.
+ */
+export async function applyOrderDiscount(
+  orderId: string,
+  opts: { amount: number; reason: string; approvedBy: string; approvedByName: string },
+): Promise<Order> {
+  const restaurantId = getRestaurantId();
+  if (!restaurantId) throw new Error('No company selected');
+
+  const { data: current, error: readError } = await db
+    .from('orders')
+    .select('total, manual_discount, payment_status')
+    .eq('id', orderId)
+    .eq('restaurant_id', restaurantId)
+    .maybeSingle();
+  if (readError) {
+    if (/manual_discount/.test(readError.message || '')) {
+      throw new Error('Discounts need a database update first (migration 082).');
+    }
+    throw readError;
+  }
+  if (!current) throw new Error('Order not found');
+  const paid = ['confirmed', 'paid'].includes(String(current.payment_status ?? '').toLowerCase());
+  if (paid) throw new Error('This order is already paid.');
+
+  // Undo any earlier discount, then take off the new one.
+  const fullTotal = (Number(current.total) || 0) + (Number(current.manual_discount) || 0);
+  const amount = Math.min(Math.max(0, Math.round(opts.amount * 100) / 100), fullTotal);
+
+  const { data, error } = await db
+    .from('orders')
+    .update({
+      total: fullTotal - amount,
+      manual_discount: amount,
+      discount_reason: amount > 0 ? opts.reason : null,
+      discount_approved_by: amount > 0 ? opts.approvedBy : null,
+      discount_approved_by_name: amount > 0 ? opts.approvedByName : null,
+      discount_approved_at: amount > 0 ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', orderId)
+    .eq('restaurant_id', restaurantId)
+    .select()
+    .single();
+  if (error) throw error;
+  return data as Order;
+}
+
 export async function confirmPayment(
   orderId: string,
   opts: {

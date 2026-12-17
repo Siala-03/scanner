@@ -249,6 +249,8 @@ export function orderToReceiptData(
   });
 
   const total = Number(order.total ?? o.total_amount ?? items.reduce((s, i) => s + i.totalPrice, 0)) || 0;
+  // Manager-approved discount: total is already discounted; show it as a line.
+  const discount = Number(o.manual_discount ?? o.manualDiscount ?? 0) || 0;
 
   const loyaltyCalc = calculateLoyaltyPoints(total);
   const loyaltyPoints = options.customerPointsBalance !== undefined ? {
@@ -281,8 +283,9 @@ export function orderToReceiptData(
     items,
 
     currency: 'RWF',
-    subtotal: total,
+    subtotal: total + discount,
     taxRate: 0,
+    ...(discount > 0 ? { discount, discountDescription: o.discount_reason ?? o.discountReason ?? undefined } : {}),
     taxAmount: 0,
     total,
 
@@ -491,8 +494,11 @@ export function buildReceiptHtml(receipt: ReceiptData, printerWidth: '58mm' | '8
   <hr class="dashed">
 
   <table class="totals">
+    ${taxRate > 0 || (receipt.discount ?? 0) > 0 ? `
+    <tr><td>Subtotal</td><td>${fmt(receipt.subtotal)}</td></tr>` : ''}
+    ${(receipt.discount ?? 0) > 0 ? `
+    <tr><td>Discount${receipt.discountDescription ? ` (${receipt.discountDescription})` : ''}</td><td>-${fmt(receipt.discount ?? 0)}</td></tr>` : ''}
     ${taxRate > 0 ? `
-    <tr><td>Subtotal</td><td>${fmt(receipt.subtotal)}</td></tr>
     <tr><td>Tax (${taxRate}%)</td><td>${fmt(taxAmount)}</td></tr>` : ''}
     <tr class="grand">
       <td>TOTAL <span style="font-size:7pt;font-weight:900">(Tax Incl.)</span></td>

@@ -6,7 +6,7 @@ import {
 import {
   CalendarIcon, DownloadIcon, TrendingUpIcon, TrendingDownIcon,
   ShoppingCartIcon, DollarSignIcon, UsersIcon, CreditCardIcon,
-  XCircleIcon, ReceiptIcon, FileTextIcon, ChevronDownIcon, BriefcaseIcon,
+  XCircleIcon, ReceiptIcon, FileTextIcon, ChevronDownIcon, BriefcaseIcon, TagIcon,
 } from 'lucide-react';
 import { mgtAmount, revenueAmount, revenueShare } from '../../utils/payments';
 import { fetchOrdersByDateRange } from '../../api/orders';
@@ -268,10 +268,14 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
 
   const metrics = useMemo(() => {
     // Management consumption (Mgt payments) is not revenue; it's reported on its own.
-    let confirmedRevenue = 0, unconfirmedRevenue = 0, orderCount = 0, mgtConsumption = 0;
+    let confirmedRevenue = 0, unconfirmedRevenue = 0, orderCount = 0, mgtConsumption = 0, discounts = 0;
     filteredOrders.forEach((o) => {
       orderCount++;
-      if (isConfirmed(o)) { confirmedRevenue += revenueAmount(o); mgtConsumption += mgtAmount(o); }
+      if (isConfirmed(o)) {
+        confirmedRevenue += revenueAmount(o);
+        mgtConsumption += mgtAmount(o);
+        discounts += Number((o as any).manual_discount ?? 0) || 0; // manager-approved, already off the total
+      }
       else if (o.status !== 'cancelled') { unconfirmedRevenue += o.total ?? 0; }
     });
     const totalExpenses = expenses.reduce((s, e) => s + (e.amount ?? 0), 0);
@@ -284,6 +288,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
       avgOrderValue: orderCount > 0 ? confirmedRevenue / orderCount : 0,
       expenses: totalExpenses,
       mgtConsumption,
+      discounts,
     };
   }, [filteredOrders, expenses]);
 
@@ -524,6 +529,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
     rows.push(['Avg Order Value', String(Math.round(metrics.avgOrderValue))]);
     rows.push(['Total Expenses', String(Math.round(metrics.expenses))]);
     rows.push(['Management Consumption (not revenue)', String(Math.round(metrics.mgtConsumption))]);
+    rows.push(['Discounts Given', String(Math.round(metrics.discounts))]);
 
     sep('REVENUE & ORDERS TREND');
     rows.push(['Period', 'Revenue', 'Orders']);
@@ -642,7 +648,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
       </div>
 
       {/* ── 1. Executive Summary ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
         <KPICard icon={<DollarSignIcon className="w-5 h-5" />} label="Total Revenue" value={formatPrice(metrics.totalRevenue)} delta={revDelta} accent="emerald" />
         <KPICard icon={<DollarSignIcon className="w-5 h-5" />} label="Confirmed" value={formatPrice(metrics.confirmedRevenue)} accent="teal" />
         <KPICard icon={<DollarSignIcon className="w-5 h-5" />} label="Awaiting Payment" value={formatPrice(metrics.unconfirmedRevenue)} accent="orange" />
@@ -650,6 +656,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
         <KPICard icon={<TrendingUpIcon className="w-5 h-5" />} label="Avg Order" value={formatPrice(metrics.avgOrderValue)} delta={avgDelta} accent="amber" />
         <KPICard icon={<ReceiptIcon className="w-5 h-5" />} label="Expenses" value={formatPrice(metrics.expenses)} accent="red" />
         <KPICard icon={<BriefcaseIcon className="w-5 h-5" />} label="Mgt Consumption" value={formatPrice(metrics.mgtConsumption)} accent="purple" />
+        <KPICard icon={<TagIcon className="w-5 h-5" />} label="Discounts" value={formatPrice(metrics.discounts)} accent="orange" />
       </div>
 
       {/* ── 2. Revenue & Orders Trend ── */}

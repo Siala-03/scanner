@@ -16,6 +16,7 @@ import { orderToReceiptData, buildReceiptHtml, printReceipt, buildKitchenTicketH
 import { PrinterIcon } from 'lucide-react';
 import { getCreditAccounts, createCreditAccount, addCreditCharge } from '../../api/credit';
 import type { CustomerCreditAccount } from '../../types/credit';
+import { DiscountModal } from './DiscountModal';
 
 interface Order {
   id: string;
@@ -142,6 +143,9 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
   const [staffMap,     setStaffMap]     = useState<Record<string, string>>({});
   // Managers/supervisors who can be recorded as consuming an order (Mgt payment)
   const [mgtStaff,     setMgtStaff]     = useState<{ id: string; name: string }[]>([]);
+  // Managers who can approve a discount with their PIN
+  const [approvers,    setApprovers]    = useState<{ id: string; name: string }[]>([]);
+  const [discountOrder, setDiscountOrder] = useState<Order | null>(null);
   const [loading,      setLoading]      = useState(!externalOrders);
   const [confirming,   setConfirming]   = useState<string | null>(null);
   const [cancelling,   setCancelling]   = useState<string | null>(null);
@@ -283,6 +287,12 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
           setMgtStaff(
             data
               .filter((s: any) => MGT_ROLES.includes(s.role))
+              .map((s: any) => ({ id: s.id, name: s.name }))
+              .sort((a: any, b: any) => a.name.localeCompare(b.name)),
+          );
+          setApprovers(
+            data
+              .filter((s: any) => s.role === 'manager' || s.role === 'superadmin')
               .map((s: any) => ({ id: s.id, name: s.name }))
               .sort((a: any, b: any) => a.name.localeCompare(b.name)),
           );
@@ -662,6 +672,15 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
                   </div>
                 )}
 
+                {Number((order as any).manual_discount ?? 0) > 0 && (
+                  <div className="flex justify-between items-center pt-2 border-t border-slate-700 text-xs">
+                    <span className="text-purple-300 truncate mr-2">
+                      Discount{(order as any).discount_reason ? ` (${(order as any).discount_reason})` : ''}
+                      {(order as any).discount_approved_by_name ? ` · by ${(order as any).discount_approved_by_name}` : ''}
+                    </span>
+                    <span className="text-purple-300 shrink-0">-{formatPrice(Number((order as any).manual_discount))}</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center mb-3 pt-2 border-t border-slate-700">
                   <span className="text-xs text-slate-400">Total</span>
                   <span className="font-bold text-slate-100">{formatPrice(order.total)}</span>
@@ -868,6 +887,12 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
                       >
                         <PrinterIcon className="w-3.5 h-3.5" /> Full Bill
                       </button>
+                      <button
+                        onClick={() => setDiscountOrder(order)}
+                        className="flex-1 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-purple-200 text-sm font-medium transition-colors"
+                      >
+                        Discount
+                      </button>
                     </div>
                     <button
                       onClick={() => handleConfirm(order)}
@@ -910,6 +935,29 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
             );
           })}
         </div>
+      )}
+
+      {discountOrder && (
+        <DiscountModal
+          orderId={discountOrder.id}
+          orderLabel={getOrderLabel(discountOrder)}
+          fullTotal={Number(discountOrder.total) + Number((discountOrder as any).manual_discount ?? 0)}
+          currentDiscount={Number((discountOrder as any).manual_discount ?? 0)}
+          managers={approvers}
+          onClose={() => setDiscountOrder(null)}
+          onApplied={(updated) => {
+            const patch = {
+              total: Number(updated.total) || 0,
+              manual_discount: updated.manual_discount,
+              discount_reason: updated.discount_reason,
+              discount_approved_by: updated.discount_approved_by,
+              discount_approved_by_name: updated.discount_approved_by_name,
+            };
+            setOrders((prev) => prev.map((o) => (o.id === discountOrder.id ? { ...o, ...patch } : o)));
+            ordersRef.current = ordersRef.current.map((o) => (o.id === discountOrder.id ? { ...o, ...patch } : o));
+            setDiscountOrder(null);
+          }}
+        />
       )}
 
       {voidTarget && (
