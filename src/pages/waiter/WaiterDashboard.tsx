@@ -102,7 +102,7 @@ interface WaiterDashboardProps {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function timeAgo(date: Date | string): string {
   const d = new Date(date);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return '-';
   const ms = Date.now() - d.getTime();
   const minutes = Math.floor(ms / 60000);
   if (minutes < 1) return 'just now';
@@ -299,7 +299,7 @@ function IncomingOrderCard({
 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
-              <span className="font-semibold text-white">Table {order.tableNumber ?? '—'}</span>
+              <span className="font-semibold text-white">Table {order.tableNumber ?? '-'}</span>
               {isQROrder && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-xs font-medium border border-blue-500/30">
                   <SmartphoneIcon className="w-3 h-3" />
@@ -373,7 +373,7 @@ function IncomingOrderCard({
                   Confirm this order with the customer before approving.{' '}
                   {hasKitchenItems
                     ? 'Food items will be sent to the kitchen as a KOT.'
-                    : 'This is a bar-only order — it will be marked ready immediately.'}
+                    : 'This is a bar-only order - it will be marked ready immediately.'}
                 </p>
               </div>
 
@@ -494,7 +494,7 @@ function IncomingOrderCard({
               ) : pendingCancel ? (
                 <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-sm font-medium">
                   <ClockIcon className="w-4 h-4 flex-shrink-0" />
-                  <span>Cancellation request sent — awaiting manager approval</span>
+                  <span>Cancellation request sent - awaiting manager approval</span>
                 </div>
               ) : (
                 <div className="flex flex-col gap-3 pt-1 sm:flex-row">
@@ -576,7 +576,7 @@ function ActiveOrderRow({
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
-              <span className="font-semibold text-white">Table {order.tableNumber ?? '—'}</span>
+              <span className="font-semibold text-white">Table {order.tableNumber ?? '-'}</span>
               <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${statusColor(order.status)}`}>
                 {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
               </span>
@@ -728,7 +728,7 @@ function ActiveOrderRow({
                 pendingCancel ? (
                   <div className="flex items-center gap-2.5 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-300 text-sm font-medium">
                     <ClockIcon className="w-4 h-4 flex-shrink-0" />
-                    <span>Cancellation request sent — awaiting manager approval</span>
+                    <span>Cancellation request sent - awaiting manager approval</span>
                   </div>
                 ) : cancelRoundMode ? (
                   <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 space-y-3">
@@ -926,6 +926,8 @@ export function WaiterDashboard({
   const [existingOrderForEntry, setExistingOrderForEntry] = useState<{ id: string; items: OrderItem[] } | null>(null);
   // null = ask user, true = auto-merge, false = auto-no-merge (set before opening order entry)
   const autoMergeRef = useRef<boolean | null>(null);
+  // Which order "Add to this order" refers to, so the merge targets exactly that one.
+  const autoMergeTargetRef = useRef<string | null>(null);
 
   // Open-tab merge modal state (fallback for unexpected merges)
   const [mergeCandidate, setMergeCandidate] = useState<Order | null>(null);
@@ -936,17 +938,20 @@ export function WaiterDashboard({
     // Always check autoMergeRef first — covers both online and offline cases.
     if (autoMergeRef.current !== null) {
       const decision = autoMergeRef.current;
+      const target = autoMergeTargetRef.current;
       autoMergeRef.current = null;
-      return Promise.resolve(decision);
+      autoMergeTargetRef.current = null;
+      return Promise.resolve(decision && target ? target : decision);
     }
     // Offline probe: candidate is null (no network, no real merge candidate found).
     // No pre-stored decision means this is a plain new order — don't merge.
     if (!candidate) {
       return Promise.resolve(false);
     }
-    return new Promise<boolean>((resolve) => {
+    return new Promise<boolean | string>((resolve) => {
       setMergeCandidate(candidate);
-      mergeResolveRef.current = resolve;
+      // Merging means "into the order shown in the modal".
+      mergeResolveRef.current = (merge: boolean) => resolve(merge ? candidate.id : false);
     });
   }, []);
 
@@ -1099,9 +1104,9 @@ export function WaiterDashboard({
   }
 
   function formatResTime(time?: string | null) {
-    if (!time || typeof time !== 'string') return '—';
+    if (!time || typeof time !== 'string') return '-';
     const [h, m] = time.split(':').map(Number);
-    if (Number.isNaN(h) || Number.isNaN(m)) return '—';
+    if (Number.isNaN(h) || Number.isNaN(m)) return '-';
     const period = h >= 12 ? 'PM' : 'AM';
     return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${period}`;
   }
@@ -2093,6 +2098,7 @@ export function WaiterDashboard({
               <button
                 onClick={() => {
                   autoMergeRef.current = true;
+                  autoMergeTargetRef.current = confirmOccupied.activeOrder.id;
                   setExistingOrderForEntry({
                     id: confirmOccupied.activeOrder.id,
                     items: confirmOccupied.activeOrder.items,

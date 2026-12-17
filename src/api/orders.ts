@@ -289,6 +289,21 @@ export async function findMergeableOpenOrder(
   return (target ?? null) as Order | null;
 }
 
+/** A specific order, if it still belongs to this restaurant and can take more items. */
+async function fetchOpenOrderById(orderId: string, restaurantId?: string): Promise<Order | null> {
+  const restaurant = restaurantId || getRestaurantId();
+  if (!restaurant || !orderId) return null;
+  const { data, error } = await withTimeout(
+    db.from('orders').select('*').eq('id', orderId).eq('restaurant_id', restaurant).maybeSingle() as unknown as Promise<any>,
+    8000,
+    { data: null, error: null } as any,
+  );
+  if (error || !data) return null;
+  const paymentStatus = String(data.payment_status ?? data.paymentStatus ?? 'unpaid').toLowerCase();
+  const open = MERGEABLE_ORDER_STATUSES.includes(data.status) && paymentStatus !== 'confirmed' && paymentStatus !== 'paid';
+  return open ? (data as Order) : null;
+}
+
 export async function createOrder(order: CreateOrderInput): Promise<Order> {
   const restaurantId = (order as any).restaurantId || getRestaurantId();
   if (!restaurantId) throw new Error('No company selected');
@@ -396,10 +411,17 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
     (order as any).allowMergeToOpenTab === true;
 
   if (shouldAttemptTabMerge) {
-    const mergeTarget = await findMergeableOpenOrder(Number(order.tableNumber), restaurantId);
+    // Merge into the exact order the staff member chose. Guessing "the most
+    // recently updated open order on the table" picked the wrong one whenever a
+    // table had two open orders, so the receipt printed a different order.
+    const explicitTargetId = (order as any).mergeIntoOrderId as string | undefined;
+    let mergeTarget = explicitTargetId
+      ? await fetchOpenOrderById(explicitTargetId, restaurantId)
+      : await findMergeableOpenOrder(Number(order.tableNumber), restaurantId);
 
-    if (mergeTarget) {
-
+    // Retry when someone else changed the order between our read and our write
+    // (optimistic lock miss) instead of silently splitting off a new order.
+    for (let attempt = 0; mergeTarget && attempt < 3; attempt++) {
       const existingItems = parseOrderItems((mergeTarget as any).items);
       const existingSubtotal = Number((mergeTarget as any).subtotal ?? (mergeTarget as any).total ?? 0);
       const existingTax = Number((mergeTarget as any).tax ?? 0);
@@ -443,6 +465,7 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
         },
       ];
 
+      let lockMiss = false;
       for (const payload of mergePayloads) {
         let mergeQuery = db
           .from('orders')
@@ -466,16 +489,19 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
           return mergeResult.data as Order;
         }
 
-        // Optimistic lock miss (row changed) — fall through to create new order
+        // No error but no row: the order changed since we read it, so re-read and retry.
         if (!mergeResult.error && !mergeResult.data) {
+          lockMiss = true;
           break;
         }
 
-        // Timeout or server error — stop merge attempts, create new order instead
-        if (mergeResult.error) {
-          break;
-        }
+        // Timeout or server error: stop (as before). After a timeout the update may
+        // still have landed, so retrying could add the items twice.
+        break;
       }
+
+      if (!lockMiss) break; // create a new order instead
+      mergeTarget = await fetchOpenOrderById((mergeTarget as any).id, restaurantId);
     }
   }
 

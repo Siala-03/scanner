@@ -116,7 +116,9 @@ function resolveRestaurantId(): string | undefined {
   return undefined;
 }
 
-export type ConfirmMergeFn = (candidate: Order) => Promise<boolean>;
+// Resolves to false (new order), true (merge into the candidate) or the id of
+// the exact order to merge into, e.g. the one picked in "Add to this order".
+export type ConfirmMergeFn = (candidate: Order) => Promise<boolean | string>;
 
 // Statuses an order must have to be eligible for merging with a new order
 const MERGEABLE_STATUSES = new Set(['pending', 'verified', 'preparing', 'ready', 'served']);
@@ -485,6 +487,9 @@ export function useOrders(): UseOrdersReturn {
       const payloadItems = items.map(buildOrderItemPayload);
       const localItems = items.map(buildLocalOrderItem);
       let allowMergeToOpenTab = false;
+      // The exact order to add to, so the merge (and receipt) can't land on another
+      // open order at the same table.
+      let mergeIntoOrderId: string | undefined;
 
       if (Number.isInteger(tableNumber) && tableNumber > 0 && tableNumber !== 999) {
         // Use the in-memory orders list — no DB round trip needed.
@@ -493,7 +498,9 @@ export function useOrders(): UseOrdersReturn {
         if (confirmMerge) {
           // Pass the candidate (or null for offline probe) — confirmMerge handles all cases:
           // pre-stored autoMerge decision, showing the modal, and the offline null probe.
-          allowMergeToOpenTab = await confirmMerge(mergeCandidate as Order);
+          const decision = await confirmMerge(mergeCandidate as Order);
+          allowMergeToOpenTab = decision !== false;
+          mergeIntoOrderId = typeof decision === 'string' ? decision : (decision && mergeCandidate ? mergeCandidate.id : undefined);
         } else if (mergeCandidate) {
           const candidateNumber = String(
             (mergeCandidate as any).orderNumber || (mergeCandidate as any).order_number || mergeCandidate.id
@@ -501,6 +508,7 @@ export function useOrders(): UseOrdersReturn {
           allowMergeToOpenTab = window.confirm(
             `Table ${tableNumber} has an open tab (#${candidateNumber}). Click OK to merge new items into that tab, or Cancel to create a separate order.`
           );
+          if (allowMergeToOpenTab) mergeIntoOrderId = mergeCandidate.id;
         }
       }
 
@@ -564,6 +572,7 @@ export function useOrders(): UseOrdersReturn {
           promotionCode,
           idempotencyKey,
           allowMergeToOpenTab,
+          mergeIntoOrderId,
         },
         receiptContext: receiptCtx,
         status: 'pending',

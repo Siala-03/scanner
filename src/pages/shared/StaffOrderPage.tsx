@@ -101,7 +101,7 @@ function categoryLabel(cat: string): string {
 
 function timeAgoLabel(date: Date | string): string {
   const d = new Date(date);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return '-';
   const minutes = Math.floor((Date.now() - d.getTime()) / 60000);
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes}m ago`;
@@ -651,11 +651,15 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
       const tableNum = selectedTable === 'bar' ? undefined : (selectedTable as number);
       const needsKitchen = checkoutCart.some(cartItemNeedsKitchen);
       let allowMergeToOpenTab = false;
+      // The exact order to add to, so the merge (and the receipt) can't land on
+      // another open order at the same table.
+      let mergeIntoOrderId: string | undefined;
 
       if (autoMergeRef.current !== null) {
         // Already decided in the occupied-table dialog ("Add to this order" /
         // "Start a separate order") — honor it without asking again.
         allowMergeToOpenTab = autoMergeRef.current;
+        if (allowMergeToOpenTab) mergeIntoOrderId = existingOrderForEntry?.id;
         autoMergeRef.current = null;
       } else if (typeof tableNum === 'number' && tableNum > 0 && tableNum !== 999) {
         // No pre-made decision (e.g. table looked free when selected but a tab
@@ -675,6 +679,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
             setMergeCandidate(candidate);
             mergeResolveRef.current = resolve;
           });
+          if (allowMergeToOpenTab) mergeIntoOrderId = candidate.id;
         }
       }
 
@@ -736,6 +741,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
         assignedWaiterId: selectedStaffId || undefined,
         requiresKitchen: needsKitchen,
         allowMergeToOpenTab,
+        mergeIntoOrderId,
         idempotencyKey,
       } as any).then((created) => {
         // Normalize the server row back into an Order — when this submission merged
@@ -762,7 +768,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
         console.error('Background order sync failed:', e);
         const isTimeout = (e as any)?.code === 'TIMEOUT' || (e instanceof Error && e.message.includes('timed out'));
         setOrderSyncError(isTimeout
-          ? 'Order timed out — it may not have saved. Check the orders list.'
+          ? 'Order timed out - it may not have saved. Check the orders list.'
           : 'Order failed to save to server. Please check the orders list.'
         );
       });
@@ -1099,7 +1105,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
                       {alreadyRequested ? (
                         <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-300">
                           <ClockIcon className="h-3.5 w-3.5 shrink-0" />
-                          Cancellation requested — awaiting manager approval
+                          Cancellation requested - awaiting manager approval
                         </div>
                       ) : (
                         <button
@@ -1501,7 +1507,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
           <div className="absolute inset-0 bg-black/60" onClick={() => setShowMobileCart(false)} />
           <div className="relative rounded-t-2xl border-t border-slate-700 bg-slate-900 p-4 max-h-[80vh] overflow-y-auto">
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-bold text-white">Cart — {tableLabel}</h3>
+              <h3 className="font-bold text-white">Cart - {tableLabel}</h3>
               <button onClick={() => setShowMobileCart(false)}>
                 <XIcon className="w-5 h-5 text-slate-400" />
               </button>
@@ -1836,8 +1842,8 @@ function CartPanel({
           : cart.length === 0
             ? 'Add items to order'
             : existingOrder
-              ? `Add Items to Order — ${formatPrice(cartTotal)}`
-              : `Place Order — ${formatPrice(cartTotal)}`}
+              ? `Add Items to Order - ${formatPrice(cartTotal)}`
+              : `Place Order - ${formatPrice(cartTotal)}`}
       </button>
       <p className="text-center text-xs text-slate-500">{tableLabel}</p>
     </div>
