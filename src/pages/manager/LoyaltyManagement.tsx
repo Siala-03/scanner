@@ -372,7 +372,7 @@ export function LoyaltyManagement() {
                             <span className="text-sm text-slate-300 font-mono">{customer.phone}</span>
                           </div>
                         ) : (
-                          <span className="text-xs text-slate-600">—</span>
+                          <span className="text-xs text-slate-600">-</span>
                         )}
                       </td>
                       <td className="px-3 py-3 hidden md:table-cell">
@@ -382,7 +382,7 @@ export function LoyaltyManagement() {
                             <span className="text-sm text-slate-300">{customer.email}</span>
                           </div>
                         ) : (
-                          <span className="text-xs text-slate-600">—</span>
+                          <span className="text-xs text-slate-600">-</span>
                         )}
                       </td>
                       <td className="px-3 py-3">
@@ -395,7 +395,7 @@ export function LoyaltyManagement() {
                         <div className="flex items-center gap-1.5">
                           <CalendarIcon className="w-3 h-3 text-slate-500" />
                           <span className="text-xs text-slate-400">
-                            {customer.joinDate ? new Date(customer.joinDate).toLocaleDateString() : '—'}
+                            {customer.joinDate ? new Date(customer.joinDate).toLocaleDateString() : '-'}
                           </span>
                         </div>
                       </td>

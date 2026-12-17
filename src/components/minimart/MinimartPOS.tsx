@@ -710,7 +710,7 @@ export function MinimartPOS({ restaurantName, cashier, restaurantId, onLogout }:
             <XIcon className="w-4 h-4" />
           </button>
           <div className="flex-1 min-w-0">
-            <p className="font-bold text-white text-sm">Sales Records — Today</p>
+            <p className="font-bold text-white text-sm">Sales Records - Today</p>
             <p className="text-xs text-slate-400 mt-0.5">
               {shiftTxns.length} sale{shiftTxns.length !== 1 ? 's' : ''}
               {refundedCount > 0 ? ` · ${refundedCount} refunded` : ''}
@@ -798,7 +798,7 @@ export function MinimartPOS({ restaurantName, cashier, restaurantId, onLogout }:
                           {isRefunded ? (
                             <span className="text-orange-400 font-medium">-{formatPrice(t.refundAmount!)}</span>
                           ) : (
-                            <span className="text-slate-700">—</span>
+                            <span className="text-slate-700">-</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-right font-bold whitespace-nowrap">
@@ -848,7 +848,7 @@ export function MinimartPOS({ restaurantName, cashier, restaurantId, onLogout }:
                   </td>
                   <td className="px-3 py-2.5 text-right font-bold text-white">{formatPrice(grossTotal)}</td>
                   <td className="px-3 py-2.5 text-right font-bold text-orange-400">
-                    {totalRefunds > 0 ? `-${formatPrice(totalRefunds)}` : '—'}
+                    {totalRefunds > 0 ? `-${formatPrice(totalRefunds)}` : '-'}
                   </td>
                   <td className="px-4 py-2.5 text-right font-bold text-emerald-400">{formatPrice(netTotal)}</td>
                   <td></td>

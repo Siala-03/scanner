@@ -1083,7 +1083,7 @@ export function MinimartManagerDashboard({ restaurantId, restaurantName, manager
                     <div className="flex items-center gap-1.5 text-slate-400 text-xs uppercase tracking-wide mb-2">
                       <ZapIcon className="w-3.5 h-3.5 text-purple-400" /> Peak Day
                     </div>
-                    <p className="text-base font-bold text-slate-100 truncate">{summary.peakDay || '—'}</p>
+                    <p className="text-base font-bold text-slate-100 truncate">{summary.peakDay || '-'}</p>
                     <p className="text-xs text-slate-500 mt-1">Highest revenue</p>
                   </div>
                 </div>
@@ -1820,15 +1820,15 @@ export function MinimartManagerDashboard({ restaurantId, restaurantName, manager
                           {pagedMarginStats.map((m) => (
                             <tr key={m.id} className="hover:bg-slate-800/25 transition-colors">
                               <td className="px-5 py-2.5 text-slate-200">{m.name}</td>
-                              <td className="px-3 py-2.5 text-right text-slate-300">{m.price > 0 ? formatPrice(m.price) : '—'}</td>
-                              <td className="px-3 py-2.5 text-right text-slate-300">{m.cost > 0 ? formatPrice(m.cost) : '—'}</td>
+                              <td className="px-3 py-2.5 text-right text-slate-300">{m.price > 0 ? formatPrice(m.price) : '-'}</td>
+                              <td className="px-3 py-2.5 text-right text-slate-300">{m.cost > 0 ? formatPrice(m.cost) : '-'}</td>
                               <td className="px-3 py-2.5 text-right">
                                 <span className={`font-semibold ${m.price === 0 || m.cost === 0 ? 'text-slate-500' : m.marginPct >= 30 ? 'text-emerald-400' : m.marginPct >= 10 ? 'text-amber-400' : 'text-red-400'}`}>
-                                  {m.price === 0 || m.cost === 0 ? '—' : `${m.marginPct}%`}
+                                  {m.price === 0 || m.cost === 0 ? '-' : `${m.marginPct}%`}
                                 </span>
                               </td>
                               <td className="px-3 py-2.5 text-right text-slate-300">{m.soldQty}</td>
-                              <td className="px-3 py-2.5 text-right text-slate-300">{m.soldRevenue > 0 ? formatPrice(m.soldRevenue) : '—'}</td>
+                              <td className="px-3 py-2.5 text-right text-slate-300">{m.soldRevenue > 0 ? formatPrice(m.soldRevenue) : '-'}</td>
                               <td className="px-3 py-2.5 text-right text-slate-300">{m.stock}</td>
                             </tr>
                           ))}
@@ -2164,7 +2164,7 @@ export function MinimartManagerDashboard({ restaurantId, restaurantName, manager
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-slate-200">
-                          Order #{req.orderNumber ?? '—'}
+                          Order #{req.orderNumber ?? '-'}
                           <span className="ml-2 text-xs text-slate-500">by {req.cashierName ?? 'Unknown cashier'}</span>
                         </p>
                         <p className="text-xs text-slate-500 mt-0.5">
@@ -2175,7 +2175,7 @@ export function MinimartManagerDashboard({ restaurantId, restaurantName, manager
                           <div className="mt-1.5 space-y-0.5">
                             {req.items.map((it, i) => (
                               <p key={i} className="text-[11px] text-slate-500">
-                                {it.qty}× {it.name} — {formatPrice(it.price)}
+                                {it.qty}× {it.name} - {formatPrice(it.price)}
                               </p>
                             ))}
                           </div>
@@ -2260,8 +2260,8 @@ export function MinimartManagerDashboard({ restaurantId, restaurantName, manager
                     <tbody>
                       {allRefunds.filter((r) => r.status !== 'pending').map((req) => (
                         <tr key={req.id} className="border-b border-slate-800/60 last:border-0 hover:bg-slate-800/30">
-                          <td className="px-4 py-2.5 text-slate-300">#{req.orderNumber ?? '—'}</td>
-                          <td className="px-4 py-2.5 text-slate-400">{req.cashierName ?? '—'}</td>
+                          <td className="px-4 py-2.5 text-slate-300">#{req.orderNumber ?? '-'}</td>
+                          <td className="px-4 py-2.5 text-slate-400">{req.cashierName ?? '-'}</td>
                           <td className="px-4 py-2.5 font-semibold text-slate-200">{formatPrice(req.refundAmount)}</td>
                           <td className="px-4 py-2.5">
                             <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${

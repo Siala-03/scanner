@@ -170,7 +170,7 @@ export function OfflinePinScreen({ onSuccess, onUseOnlineLogin }: OfflinePinScre
 
       <div className="flex items-center justify-center gap-1.5 text-xs text-slate-600 mt-5 mb-4">
         <ShieldIcon className="w-3.5 h-3.5" />
-        <span>Verified locally — no internet needed</span>
+        <span>Verified locally - no internet needed</span>
       </div>
 
       <div className="text-center">

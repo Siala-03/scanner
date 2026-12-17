@@ -11,9 +11,9 @@ function toDateStr(d: Date): string {
 }
 
 function fmtTime(t: string | undefined): string {
-  if (!t || typeof t !== 'string') return '—';
+  if (!t || typeof t !== 'string') return '-';
   const [h, m] = t.split(':').map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m)) return '—';
+  if (Number.isNaN(h) || Number.isNaN(m)) return '-';
   const p = h >= 12 ? 'PM' : 'AM';
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${p}`;
 }
@@ -198,7 +198,7 @@ export function AttendancePanel({ restaurantId }: AttendancePanelProps) {
                         {busy ? 'Saving…' : 'Mark Out'}
                       </button>
                     ) : (
-                      <span className="text-sm text-slate-600">—</span>
+                      <span className="text-sm text-slate-600">-</span>
                     )}
                   </div>
 

@@ -202,7 +202,7 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
                   mode: 'online' as VsdcMode,
                   icon: GlobeIcon,
                   title: 'Online EBM',
-                  desc: 'RRA cloud server — no local install needed',
+                  desc: 'RRA cloud server - no local install needed',
                   url: ONLINE_EBM_URL,
                   env: 'production' as const,
                 },
@@ -317,7 +317,7 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
                 <p className="text-sm font-medium text-slate-200">Automatic Background Sync</p>
                 <p className="text-xs text-slate-400 mt-1">
                   Download this one-click installer, run it once on the Windows PC where VSDC is installed.
-                  It sets up a background task that syncs pending invoices to VSDC every 2 hours automatically —
+                  It sets up a background task that syncs pending invoices to VSDC every 2 hours automatically -
                   no ongoing action needed from staff.
                 </p>
               </div>
@@ -376,7 +376,7 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
                     `:: Remove existing task if present`,
                     `schtasks /delete /tn "SERVV EBM Sync" /f >nul 2>&1`,
                     ``,
-                    `:: Register scheduled task — runs every 2 hours, hidden window`,
+                    `:: Register scheduled task - runs every 2 hours, hidden window`,
                     `schtasks /create /tn "SERVV EBM Sync" /tr "powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \\"%APPDATA%\\ServvEBMSync\\sync.ps1\\"" /sc hourly /mo 2 /ru "%USERNAME%" /f`,
                     ``,
                     `if %ERRORLEVEL% neq 0 (`,
@@ -418,7 +418,7 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
               <li>Download the installer above</li>
               <li>Copy it to the Windows PC where VSDC is running</li>
               <li>Right-click → <span className="text-slate-300">Run as administrator</span></li>
-              <li>Done — syncs automatically every 2 hours from now on</li>
+              <li>Done - syncs automatically every 2 hours from now on</li>
             </ol>
 
             <p className="text-xs text-slate-500">
@@ -462,12 +462,12 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
               <span className="text-slate-300">
                 {config.initialized_at
                   ? new Date(config.initialized_at).toLocaleDateString()
-                  : '—'}
+                  : '-'}
               </span>
             </div>
             <div>
               <span className="block text-slate-500 mb-0.5">Last Request</span>
-              <span className="text-slate-300">{config.last_req_dt || '—'}</span>
+              <span className="text-slate-300">{config.last_req_dt || '-'}</span>
             </div>
           </div>
         )}
@@ -528,13 +528,13 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
                     {[
                       ['Invoice No.', inv.cis_invc_no],
                       ['Type', inv.invoice_type === 'S' ? 'Sale' : inv.invoice_type === 'R' ? 'Refund' : 'Training'],
-                      ['Payment', PAYMENT_TYPE_LABELS[inv.pmt_ty_cd ?? ''] ?? inv.pmt_ty_cd ?? '—'],
+                      ['Payment', PAYMENT_TYPE_LABELS[inv.pmt_ty_cd ?? ''] ?? inv.pmt_ty_cd ?? '-'],
                       ['Total', formatPrice(inv.tot_amt)],
-                      ['Taxable Amt', inv.tot_taxbl_amt != null ? formatPrice(inv.tot_taxbl_amt) : '—'],
-                      ['Tax (18%)', inv.tot_tax_amt != null ? formatPrice(inv.tot_tax_amt) : '—'],
-                      ['Receipt No.', inv.rcpt_no ?? '—'],
-                      ['SDC ID', inv.sdc_id ?? '—'],
-                      ['Fiscalized', inv.fiscalized_at ? new Date(inv.fiscalized_at).toLocaleString() : '—'],
+                      ['Taxable Amt', inv.tot_taxbl_amt != null ? formatPrice(inv.tot_taxbl_amt) : '-'],
+                      ['Tax (18%)', inv.tot_tax_amt != null ? formatPrice(inv.tot_tax_amt) : '-'],
+                      ['Receipt No.', inv.rcpt_no ?? '-'],
+                      ['SDC ID', inv.sdc_id ?? '-'],
+                      ['Fiscalized', inv.fiscalized_at ? new Date(inv.fiscalized_at).toLocaleString() : '-'],
                     ].map(([label, val]) => (
                       <div key={label as string}>
                         <span className="block text-slate-500 mb-0.5">{label}</span>

@@ -126,7 +126,7 @@ function pctDelta(current: number, prior: number): { pct: number; up: boolean } 
 
 function periodLabel(mode: FilterMode, window: { start: Date; end: Date }): string {
   const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  if (mode === 'today') return `Today — ${fmt(window.start)}`;
+  if (mode === 'today') return `Today - ${fmt(window.start)}`;
   if (mode === 'week') return `${fmt(window.start)} – ${fmt(window.end)}`;
   if (mode === 'month') return window.start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   return `${fmt(window.start)} – ${fmt(window.end)}`;
@@ -566,7 +566,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
   };
 
   const dlPdf = () => {
-    if (pdfRef.current) downloadPdf(pdfRef.current, `${restaurantName || 'Business'} Report — ${periodLabel(filterMode, periodWindow)}`);
+    if (pdfRef.current) downloadPdf(pdfRef.current, `${restaurantName || 'Business'} Report - ${periodLabel(filterMode, periodWindow)}`);
     setShowDlMenu(false);
   };
 
@@ -922,7 +922,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
           <h2>Payment Methods</h2>
           {paymentBreakdown.map(p => {
             const pct = paymentTotal > 0 ? Math.round((p.total / paymentTotal) * 100) : 0;
-            return <div key={p.label} className="bar-row"><div className="bar-label"><span>{p.label} ({p.orders} orders)</span><span>{formatPrice(p.total)} — {pct}%</span></div><div className="bar-track"><div className="bar-fill" style={{width:`${Math.max(pct,2)}%`,backgroundColor:p.color}}/></div></div>;
+            return <div key={p.label} className="bar-row"><div className="bar-label"><span>{p.label} ({p.orders} orders)</span><span>{formatPrice(p.total)} - {pct}%</span></div><div className="bar-track"><div className="bar-fill" style={{width:`${Math.max(pct,2)}%`,backgroundColor:p.color}}/></div></div>;
           })}
 
           <h2>Order Status</h2>

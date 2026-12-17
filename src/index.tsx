@@ -63,7 +63,7 @@ class ErrorBoundary extends React.Component<
             </h1>
             <p className="text-slate-400 mb-4">
               {staleBuild
-                ? "This page was loaded before an update — reload to get the latest version."
+                ? "This page was loaded before an update - reload to get the latest version."
                 : this.state.error?.message || "An unexpected error occurred"}
             </p>
             <button

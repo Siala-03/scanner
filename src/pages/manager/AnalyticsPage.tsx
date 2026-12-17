@@ -567,7 +567,7 @@ export function AnalyticsPage() {
     filterMode === 'today' ? 'Today'
     : filterMode === 'week' ? 'This Week'
     : filterMode === 'month' ? 'This Month'
-    : customStart && customEnd ? `${customStart} — ${customEnd}`
+    : customStart && customEnd ? `${customStart} - ${customEnd}`
     : 'Custom Range';
 
   const revenueProgress  = Math.min(100, kpiTargets.revenue > 0      ? (periodMetrics.totalRevenue  / kpiTargets.revenue)      * 100 : 0);
@@ -757,7 +757,7 @@ export function AnalyticsPage() {
         <Card className="bg-slate-800 mb-4">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-base font-semibold text-gray-100">
-              Revenue &amp; Orders — {periodLabel}
+              Revenue &amp; Orders - {periodLabel}
             </h3>
             <div className="text-right">
               <p className="text-xs text-slate-400">Total</p>
@@ -830,7 +830,7 @@ export function AnalyticsPage() {
           </Card>
 
           <Card className="bg-slate-800 p-4">
-            <h3 className="text-sm font-semibold text-gray-100 mb-3">Order Status — {periodLabel}</h3>
+            <h3 className="text-sm font-semibold text-gray-100 mb-3">Order Status - {periodLabel}</h3>
             <div className="space-y-2">
               {[
                 { key: 'pending',   label: 'Pending',   color: 'bg-amber-400' },
@@ -986,7 +986,7 @@ export function AnalyticsPage() {
             <div>
               <h3 className="text-base font-semibold text-gray-100">Payment Method Breakdown</h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Revenue by channel — {periodLabel} · confirmed payments only
+                Revenue by channel - {periodLabel} · confirmed payments only
               </p>
             </div>
             <p className="text-sm font-bold text-emerald-400">{formatPrice(paymentTotal)}</p>
@@ -1092,7 +1092,7 @@ export function AnalyticsPage() {
                 {activeSections.length > 0
                   ? activeSections.join(' · ')
                   : 'No sections configured'}
-                {' '}— confirmed payments · {periodLabel}
+                {' '}- confirmed payments · {periodLabel}
               </p>
             </div>
             <button
@@ -1189,7 +1189,7 @@ export function AnalyticsPage() {
                           const v = (day[s] as number) ?? 0;
                           return (
                             <td key={s} className="py-2 px-2 text-right text-slate-200">
-                              {v > 0 ? formatPrice(v) : <span className="text-slate-600">—</span>}
+                              {v > 0 ? formatPrice(v) : <span className="text-slate-600">-</span>}
                             </td>
                           );
                         })}
@@ -1204,7 +1204,7 @@ export function AnalyticsPage() {
                         const v = (sectionRevenueSummary[s] as number) ?? 0;
                         return (
                           <td key={s} className="py-3 px-2 text-right font-bold" style={{ color: sectionColors[s] }}>
-                            {v > 0 ? formatPrice(v) : <span className="text-slate-600">—</span>}
+                            {v > 0 ? formatPrice(v) : <span className="text-slate-600">-</span>}
                           </td>
                         );
                       })}

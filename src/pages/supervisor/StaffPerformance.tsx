@@ -268,7 +268,7 @@ export function StaffPerformance({ onBack }: StaffPerformanceProps) {
                       <span className="text-sm">Avg Service Time</span>
                     </div>
                     <span className="text-slate-100 font-medium">
-                      {waiter.performance?.avgServiceTime ?? '—'} min
+                      {waiter.performance?.avgServiceTime ?? '-'} min
                     </span>
                   </div>
 

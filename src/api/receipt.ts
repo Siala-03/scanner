@@ -168,7 +168,7 @@ function formatReceiptAsText(receipt: ReceiptData, customMessage?: string): stri
   lines.push('');
   
   // Payment
-  receipt.payments.forEach(p => lines.push(`Payment: ${p.method}${p.reference ? ` (${p.reference})` : ''} — ${formatReceiptAmount(p.amount)}`));
+  receipt.payments.forEach(p => lines.push(`Payment: ${p.method}${p.reference ? ` (${p.reference})` : ''} - ${formatReceiptAmount(p.amount)}`));
   lines.push(`Status: ${receipt.paymentStatus.toUpperCase()}`);
   lines.push('');
 

@@ -329,7 +329,7 @@ export function OnlineOrdersPanel({ orders, onStatusChange }: OnlineOrdersPanel)
             </div>
             <div className="rounded-xl border border-slate-700 bg-slate-800/80 p-3 col-span-2 sm:col-span-1">
               <div className="text-[11px] uppercase tracking-[0.16em] text-slate-500">Latest Activity</div>
-              <div className="mt-1 text-2xl font-semibold text-slate-100">{latestOrderTime || '—'}</div>
+              <div className="mt-1 text-2xl font-semibold text-slate-100">{latestOrderTime || '-'}</div>
             </div>
           </div>
         </div>
@@ -491,7 +491,7 @@ export function OnlineOrdersPanel({ orders, onStatusChange }: OnlineOrdersPanel)
                               hour: '2-digit',
                               minute: '2-digit',
                             })
-                          : '—'}
+                          : '-'}
                       </td>
                     </tr>
                   );

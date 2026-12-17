@@ -179,7 +179,7 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
     }
     const acc = creditAccounts.find((a) => a.id === sel.accountId);
     if (!acc) return 'Choose a credit account';
-    if (amount > acc.availableCredit) return `Over limit — only ${formatPrice(acc.availableCredit)} available`;
+    if (amount > acc.availableCredit) return `Over limit - only ${formatPrice(acc.availableCredit)} available`;
     return null;
   };
 
@@ -404,7 +404,7 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
         taxRate: 0,
         serverName: staffName,
         orderType: 'dine-in',
-        notes: `Full bill — ${(order.items || []).length} items`,
+        notes: `Full bill - ${(order.items || []).length} items`,
       });
       printReceipt(buildReceiptHtml(receiptData));
     } catch {
@@ -531,7 +531,7 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
   const getOrderLabel = (order: Order) => {
     const num = order.orderNumber ?? order.order_number ?? order.id.slice(-6).toUpperCase();
     const table = order.tableNumber ?? order.table_number;
-    return table ? `#${num} — Table ${table}` : `#${num}`;
+    return table ? `#${num} - Table ${table}` : `#${num}`;
   };
 
   const getWaiterName = (order: Order) => {
@@ -592,7 +592,7 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
       {orders.length === 0 ? (
         <div className="flex flex-col items-center justify-center h-48 text-slate-500 bg-slate-800/40 rounded-xl border border-slate-700">
           <CheckCircleIcon className="w-10 h-10 mb-2 text-emerald-500/50" />
-          <p className="text-sm">All caught up — no unpaid orders</p>
+          <p className="text-sm">All caught up - no unpaid orders</p>
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -779,7 +779,7 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
                         <option value="">Charge {formatPrice(creditAmount)} to…</option>
                         {creditAccounts.map((a) => (
                           <option key={a.id} value={a.id}>
-                            {a.customerName}{a.customerPhone ? ` (${a.customerPhone})` : ''} — {formatPrice(a.availableCredit)} available
+                            {a.customerName}{a.customerPhone ? ` (${a.customerPhone})` : ''} - {formatPrice(a.availableCredit)} available
                           </option>
                         ))}
                         <option value="new">+ New credit account</option>
@@ -847,7 +847,7 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
                   <div className="flex flex-col items-center gap-0.5 py-2">
                     <div className="flex items-center gap-1.5 text-amber-400 text-sm">
                       <WifiOffIcon className="w-4 h-4" />
-                      Queued — will sync when online
+                      Queued - will sync when online
                     </div>
                     <p className="text-xs text-slate-500">Payment recorded offline</p>
                   </div>

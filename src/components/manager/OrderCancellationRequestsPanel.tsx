@@ -131,7 +131,7 @@ function OrderDetailModal({
 
                 {req.item_ids.length > 0 && (
                   <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">
-                    Approving will cancel only the highlighted items below — the rest of the order is untouched.
+                    Approving will cancel only the highlighted items below - the rest of the order is untouched.
                   </p>
                 )}
                 <div className="rounded-lg border border-slate-700 overflow-hidden">

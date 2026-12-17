@@ -194,7 +194,7 @@ export function SectionConfigModal({ sections, availableCategories, onSave, onCl
                 {/* Category tags */}
                 <div className="flex flex-wrap gap-1.5 items-center">
                   {section.categories.length === 0 && (
-                    <span className="text-xs text-slate-600 italic">No categories yet —</span>
+                    <span className="text-xs text-slate-600 italic">No categories yet -</span>
                   )}
 
                   {section.categories.map((cat) => (

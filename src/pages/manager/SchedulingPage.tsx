@@ -40,9 +40,9 @@ function normalizeSchedules(list: StaffSchedule[]): StaffSchedule[] {
 }
 
 function fmtTime(t: string) {
-  if (!t || typeof t !== 'string') return '—';
+  if (!t || typeof t !== 'string') return '-';
   const [h, m] = t.split(':').map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m)) return '—';
+  if (Number.isNaN(h) || Number.isNaN(m)) return '-';
   const p = h >= 12 ? 'PM' : 'AM';
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${p}`;
 }
@@ -323,7 +323,7 @@ export function SchedulingPage() {
                       </div>
                       );
                     })}
-                    {dayShifts.length === 0 && <p className="text-xs text-slate-600 text-center py-2">—</p>}
+                    {dayShifts.length === 0 && <p className="text-xs text-slate-600 text-center py-2">-</p>}
                   </div>
                 </div>
               );
@@ -384,7 +384,7 @@ export function SchedulingPage() {
                                     {busy ? 'Saving…' : 'Mark In'}
                                   </button>
                                 ) : (
-                                  <span className="opacity-40">—</span>
+                                  <span className="opacity-40">-</span>
                                 )}
                               </div>
                               <div className="flex items-center gap-1.5">
@@ -400,7 +400,7 @@ export function SchedulingPage() {
                                     {busy ? 'Saving…' : 'Mark Out'}
                                   </button>
                                 ) : (
-                                  <span className="opacity-40">—</span>
+                                  <span className="opacity-40">-</span>
                                 )}
                               </div>
                             </div>

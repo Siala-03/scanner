@@ -241,7 +241,7 @@ export function ShiftModal({
           <div className="text-right mr-2">
             <p className="text-[10px] text-slate-500 uppercase tracking-wide">Started</p>
             <p className="text-xs font-medium text-slate-300">
-              {currentShift ? new Date(currentShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+              {currentShift ? new Date(currentShift.openedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'}
             </p>
           </div>
           {onCancelClose && (

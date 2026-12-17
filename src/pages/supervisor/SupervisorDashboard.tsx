@@ -83,7 +83,7 @@ export function SupervisorDashboard({ restaurantName, ordersByHour, statusBreakd
               <div className="text-xs uppercase tracking-wide text-slate-400">Total Staff</div>
               <UsersIcon className="w-4 h-4 text-slate-400" />
             </div>
-            <div className="mt-2 text-2xl font-semibold text-slate-100">{staffLoading ? '—' : totalStaff}</div>
+            <div className="mt-2 text-2xl font-semibold text-slate-100">{staffLoading ? '-' : totalStaff}</div>
             <div className="text-xs text-slate-300 mt-1">All registered team members</div>
           </div>
           <div className="rounded-xl border border-slate-700 p-3 bg-slate-800/70">
@@ -91,7 +91,7 @@ export function SupervisorDashboard({ restaurantName, ordersByHour, statusBreakd
               <div className="text-xs uppercase tracking-wide text-slate-400">On-Duty Staff</div>
               <UserCheckIcon className="w-4 h-4 text-emerald-400" />
             </div>
-            <div className="mt-2 text-2xl font-semibold text-slate-100">{onDutyLoading ? '—' : peopleOnDuty}</div>
+            <div className="mt-2 text-2xl font-semibold text-slate-100">{onDutyLoading ? '-' : peopleOnDuty}</div>
             <div className="text-xs text-slate-300 mt-1">{staffingCoverage}% coverage now</div>
           </div>
           <div className="rounded-xl border border-slate-700 p-3 bg-slate-800/70">
@@ -99,7 +99,7 @@ export function SupervisorDashboard({ restaurantName, ordersByHour, statusBreakd
               <div className="text-xs uppercase tracking-wide text-slate-400">Off-Duty Staff</div>
               <UserMinusIcon className="w-4 h-4 text-amber-400" />
             </div>
-            <div className="mt-2 text-2xl font-semibold text-slate-100">{staffLoading ? '—' : offDuty}</div>
+            <div className="mt-2 text-2xl font-semibold text-slate-100">{staffLoading ? '-' : offDuty}</div>
             <div className="text-xs text-slate-300 mt-1">Not currently scheduled</div>
           </div>
           <div className="rounded-xl border border-slate-700 p-3 bg-slate-800/70">
@@ -129,7 +129,7 @@ export function SupervisorDashboard({ restaurantName, ordersByHour, statusBreakd
               <div className="text-xs uppercase tracking-wide text-slate-400">Orders Today</div>
               <ReceiptTextIcon className="w-4 h-4 text-slate-400" />
             </div>
-            <div className="mt-2 text-2xl font-semibold text-slate-100">{kpiLoading ? '—' : (kpis?.totalOrders ?? 0)}</div>
+            <div className="mt-2 text-2xl font-semibold text-slate-100">{kpiLoading ? '-' : (kpis?.totalOrders ?? 0)}</div>
             <div className="text-xs text-slate-300 mt-1">All order statuses combined</div>
           </div>
 
@@ -138,7 +138,7 @@ export function SupervisorDashboard({ restaurantName, ordersByHour, statusBreakd
               <div className="text-xs uppercase tracking-wide text-slate-400">Avg Order Value</div>
               <TrendingUpIcon className="w-4 h-4 text-slate-400" />
             </div>
-            <div className="mt-2 text-2xl font-semibold text-slate-100">{kpiLoading ? '—' : formatPrice(kpis?.avgOrderValue ?? 0)}</div>
+            <div className="mt-2 text-2xl font-semibold text-slate-100">{kpiLoading ? '-' : formatPrice(kpis?.avgOrderValue ?? 0)}</div>
             <div className="text-xs text-slate-300 mt-1">From served orders</div>
           </div>
 
@@ -148,7 +148,7 @@ export function SupervisorDashboard({ restaurantName, ordersByHour, statusBreakd
               <Clock3Icon className="w-4 h-4 text-slate-400" />
             </div>
             <div className="mt-2 text-2xl font-semibold text-slate-100">
-              {kpiLoading ? '—' : `${topPeakHour?.hour ?? 0}:00`}
+              {kpiLoading ? '-' : `${topPeakHour?.hour ?? 0}:00`}
             </div>
             <div className="text-xs text-slate-300 mt-1">{topPeakHour?.orders ?? 0} orders in busiest hour</div>
           </div>
@@ -232,17 +232,17 @@ export function SupervisorDashboard({ restaurantName, ordersByHour, statusBreakd
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-lg border border-slate-700 bg-slate-900/50 p-3">
                 <div className="text-xs uppercase tracking-wide text-slate-400">Coverage</div>
-                <div className="text-2xl font-semibold mt-2">{staffLoading || onDutyLoading ? '—' : `${staffingCoverage}%`}</div>
+                <div className="text-2xl font-semibold mt-2">{staffLoading || onDutyLoading ? '-' : `${staffingCoverage}%`}</div>
                 <div className="text-xs text-slate-400 mt-1">On-duty vs total staff</div>
               </div>
               <div className="rounded-lg border border-slate-700 bg-slate-900/50 p-3">
                 <div className="text-xs uppercase tracking-wide text-slate-400">Orders / On-duty</div>
-                <div className="text-2xl font-semibold mt-2">{kpiLoading || onDutyLoading ? '—' : Math.round(ordersPerOnDuty)}</div>
+                <div className="text-2xl font-semibold mt-2">{kpiLoading || onDutyLoading ? '-' : Math.round(ordersPerOnDuty)}</div>
                 <div className="text-xs text-slate-400 mt-1">Load per active teammate</div>
               </div>
               <div className="rounded-lg border border-slate-700 bg-slate-900/50 p-3">
                 <div className="text-xs uppercase tracking-wide text-slate-400">Revenue / On-duty</div>
-                <div className="text-2xl font-semibold mt-2">{kpiLoading || onDutyLoading ? '—' : formatPrice(revenuePerOnDuty)}</div>
+                <div className="text-2xl font-semibold mt-2">{kpiLoading || onDutyLoading ? '-' : formatPrice(revenuePerOnDuty)}</div>
                 <div className="text-xs text-slate-400 mt-1">Productivity signal</div>
               </div>
             </div>

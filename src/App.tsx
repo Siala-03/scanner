@@ -256,7 +256,7 @@ export function App() {
         // A corrupted ID (e.g. the string "undefined") can't be used — force a re-login.
         const restoredRestaurantId = isValidRestaurantId(rawId) ? rawId : null;
         if (!restoredRestaurantId && rawId) {
-          console.warn('[auth] Invalid restaurant ID in saved session — clearing to force re-login:', rawId);
+          console.warn('[auth] Invalid restaurant ID in saved session - clearing to force re-login:', rawId);
           localStorage.removeItem('authUser');
           localStorage.removeItem('selectedRole');
           localStorage.removeItem('restaurantId');

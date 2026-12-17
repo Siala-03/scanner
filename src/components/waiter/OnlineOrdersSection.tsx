@@ -91,7 +91,7 @@ export function OnlineOrdersForWaiter({ orders, onUpdateStatus }: OnlineOrdersFo
     const itemCount = (order.items || []).reduce((sum, item) => sum + (item.quantity || 0), 0);
 
     const relativeTime = createdAt ? getRelativeTime(createdAt) : 'Unknown';
-    const preciseTime = createdAt ? formatTime(createdAt) : '—';
+    const preciseTime = createdAt ? formatTime(createdAt) : '-';
 
     return (
       <motion.div

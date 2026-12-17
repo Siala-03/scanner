@@ -126,7 +126,7 @@ export function ReservationsPage() {
   }
 
   function formatTime(time: string | undefined) {
-    if (!time) return '—';
+    if (!time) return '-';
     const [h, m] = time.slice(0, 5).split(':').map(Number);
     const period = h >= 12 ? 'PM' : 'AM';
     const displayH = h % 12 || 12;

@@ -1510,7 +1510,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                 Inventory Management
               </h1>
               <p className="text-slate-400 text-sm mt-0.5">
-                {isManager ? 'Full control — edit stock, manage suppliers & purchase orders' : 'Read-only view of stock levels and orders'}
+                {isManager ? 'Full control - edit stock, manage suppliers & purchase orders' : 'Read-only view of stock levels and orders'}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -1892,7 +1892,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                             </button>
                           </td>
                           <td className="px-4 py-3 text-sm text-slate-300 capitalize">
-                            {(row.rec?.category || row.item.category || '—').replace(/-/g, ' ')}
+                            {(row.rec?.category || row.item.category || '-').replace(/-/g, ' ')}
                           </td>
                           <td className="px-4 py-3">
                             {/* Colour alone signals status: red = out, amber = low */}
@@ -1903,7 +1903,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                           <td className="px-4 py-3 text-sm text-slate-300">{formatPrice(row.rec?.unitCost ?? 0)}</td>
                           <td className="px-4 py-3 text-sm text-slate-300">{formatPrice(row.rec?.price ?? 0)}</td>
                           <td className="px-4 py-3 text-sm text-slate-300">{formatPrice((row.rec?.unitCost ?? 0) * row.stock)}</td>
-                          <td className="px-4 py-3 text-sm text-slate-300 whitespace-nowrap">{row.rec?.purchaseDate || '—'}</td>
+                          <td className="px-4 py-3 text-sm text-slate-300 whitespace-nowrap">{row.rec?.purchaseDate || '-'}</td>
                           {isManager && (
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-1 whitespace-nowrap">
@@ -2292,7 +2292,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                     <div><span className="font-medium">Items</span>: {loc.totalItems}</div>
                     <div><span className="font-medium">Stock</span>: {loc.totalStock}</div>
                     <div><span className="font-medium">Low</span>: {loc.lowStockItems}</div>
-                    <div><span className="font-medium">Capacity</span>: {loc.capacity ?? '—'}</div>
+                    <div><span className="font-medium">Capacity</span>: {loc.capacity ?? '-'}</div>
                     <div className="col-span-2"><span className="font-medium">Temp</span>: {loc.temperatureRange ?? 'N/A'}</div>
                   </div>
                 </Card>
@@ -2327,7 +2327,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                         <td className="px-4 py-3 text-sm text-slate-300">{loc.totalItems}</td>
                         <td className="px-4 py-3 text-sm text-slate-300">{loc.totalStock}</td>
                         <td className="px-4 py-3 text-sm text-amber-300">{loc.lowStockItems}</td>
-                        <td className="px-4 py-3 text-sm text-slate-300">{loc.capacity ?? '—'}</td>
+                        <td className="px-4 py-3 text-sm text-slate-300">{loc.capacity ?? '-'}</td>
                         <td className="px-4 py-3 text-sm text-slate-300">{loc.temperatureRange ?? 'N/A'}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1">
@@ -2600,7 +2600,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                           <span className="text-xs text-slate-400 capitalize">{w.reason}</span>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="text-xs text-slate-400">{w.notes ?? '—'}</span>
+                          <span className="text-xs text-slate-400">{w.notes ?? '-'}</span>
                         </td>
                         <td className="px-4 py-3">
                           <span className="text-xs text-slate-400">{w.recordedBy}</span>
@@ -2817,7 +2817,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                         const stock = inventoryMap[m.id]?.stock ?? null;
                         return (
                           <option key={m.id} value={m.id}>
-                            {m.name}{stock !== null ? ` — ${stock} in stock` : ''}
+                            {m.name}{stock !== null ? ` - ${stock} in stock` : ''}
                           </option>
                         );
                       })}
@@ -2828,7 +2828,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                           const stock = inventoryMap[invItem.id]?.stock ?? null;
                           return (
                             <option key={invItem.id} value={invItem.id}>
-                              {invItem.name}{stock !== null ? ` — ${stock} in stock` : ''}
+                              {invItem.name}{stock !== null ? ` - ${stock} in stock` : ''}
                             </option>
                           );
                         })}
@@ -2849,7 +2849,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                     onChange={(e) => setNewPOItems((v) => v.map((i, j) => j === idx ? { ...i, unit: e.target.value } : i))}
                     className="px-2 py-2 rounded-lg bg-slate-900 border border-slate-600 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
-                    <option value="">—</option>
+                    <option value="">-</option>
                     <option value="units">Units</option>
                     <option value="kg">kg</option>
                     <option value="g">g</option>
@@ -2976,7 +2976,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                       onChange={(e) => setEditValues((v) => ({ ...v, location: e.target.value }))}
                       className={`mt-1 ${addItemInputClass}`}
                     >
-                      <option value="">— None —</option>
+                      <option value="">None</option>
                       {locations.map((loc) => (
                         <option key={loc.id} value={loc.name}>{loc.name}</option>
                       ))}
@@ -3225,7 +3225,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                   onChange={(e) => setNewInventoryItemLocation(e.target.value)}
                   className={`mt-1 ${addItemInputClass}`}
                 >
-                  <option value="">— None —</option>
+                  <option value="">None</option>
                   {locations.map((loc) => (
                     <option key={loc.id} value={loc.name}>{loc.name}</option>
                   ))}

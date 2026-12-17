@@ -220,7 +220,7 @@ export function RestaurantSettings({ restaurantId, restaurantName, onNameChange,
             <div className="flex flex-col items-center gap-2 text-slate-400">
               <UploadIcon className="w-8 h-8" />
               <p className="text-sm">Drag & drop or click to upload logo</p>
-              <p className="text-xs text-slate-500">PNG, JPG, SVG — auto-resized to fit receipts</p>
+              <p className="text-xs text-slate-500">PNG, JPG, SVG - auto-resized to fit receipts</p>
             </div>
           )}
         </div>
@@ -392,7 +392,7 @@ export function RestaurantSettings({ restaurantId, restaurantName, onNameChange,
               <div className="flex-1 min-w-0">
                 <p className="text-xs text-slate-400">Your current public IP</p>
                 <p className="text-sm font-mono font-semibold text-slate-200 mt-0.5">
-                  {detectingIp ? 'Detecting…' : (detectedIp ?? '—')}
+                  {detectingIp ? 'Detecting…' : (detectedIp ?? '-')}
                 </p>
               </div>
               <button
@@ -449,7 +449,7 @@ export function RestaurantSettings({ restaurantId, restaurantName, onNameChange,
 
         {!ipEnabled && (
           <p className="text-xs text-slate-600 italic">
-            Restriction is off — staff can place orders from any network.
+            Restriction is off - staff can place orders from any network.
           </p>
         )}
       </div>

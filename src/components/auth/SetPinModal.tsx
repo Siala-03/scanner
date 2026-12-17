@@ -148,7 +148,7 @@ export function SetPinModal({ staffId, staffName, onDone }: SetPinModalProps) {
           <div className="p-6">
             <h2 className="text-base font-bold text-white text-center">Confirm PIN</h2>
             <p className={`text-xs text-center mt-1 ${mismatch ? 'text-red-400' : 'text-slate-400'}`}>
-              {mismatch ? 'PINs did not match — try again' : 'Enter your PIN again to confirm'}
+              {mismatch ? 'PINs did not match - try again' : 'Enter your PIN again to confirm'}
             </p>
             <PinDots value={confirmPin} />
             <NumpadRow

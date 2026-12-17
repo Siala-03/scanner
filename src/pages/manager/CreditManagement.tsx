@@ -244,7 +244,7 @@ const CreditManagement: React.FC = () => {
         : !chargeAccount
           ? 'Choose an account'
           : pickedTotal > chargeAccount.availableCredit
-            ? `Over limit — only ${formatCurrency(chargeAccount.availableCredit)} available`
+            ? `Over limit - only ${formatCurrency(chargeAccount.availableCredit)} available`
             : null;
 
   const handleChargeOrder = async () => {
@@ -468,7 +468,7 @@ const CreditManagement: React.FC = () => {
                   <div key={tx.id} className="flex items-center gap-3 px-3 py-2.5">
                     <span className={`shrink-0 px-2 py-0.5 text-[11px] font-semibold rounded-full border capitalize ${txClass(tx.type)}`}>{tx.type}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm text-slate-200 truncate">{tx.notes || '—'}</p>
+                      <p className="text-sm text-slate-200 truncate">{tx.notes || '-'}</p>
                       <p className="text-xs text-slate-500">
                         {formatDate(tx.createdAt)}{(tx.performedByName || tx.performedBy) ? ` · ${tx.performedByName || tx.performedBy}` : ''}
                       </p>
@@ -519,7 +519,7 @@ const CreditManagement: React.FC = () => {
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-slate-100">{orderLabel(o)}</p>
                           <p className="text-xs text-slate-400 truncate">
-                            {orderItems(o).map((i: any) => `${i.quantity ?? 1}× ${i.menuItemName ?? i.menu_item_name ?? 'Item'}`).join(', ') || '—'}
+                            {orderItems(o).map((i: any) => `${i.quantity ?? 1}× ${i.menuItemName ?? i.menu_item_name ?? 'Item'}`).join(', ') || '-'}
                           </p>
                         </div>
                         <span className="shrink-0 text-sm font-semibold text-amber-300">{formatCurrency(orderTotal(o))}</span>
@@ -555,7 +555,7 @@ const CreditManagement: React.FC = () => {
                     <option value="">Choose an account…</option>
                     {accounts.filter((a) => a.status === 'active').map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.customerName}{a.customerPhone ? ` (${a.customerPhone})` : ''} — {formatCurrency(a.availableCredit)} available
+                        {a.customerName}{a.customerPhone ? ` (${a.customerPhone})` : ''} - {formatCurrency(a.availableCredit)} available
                       </option>
                     ))}
                     <option value="new">+ New credit account</option>

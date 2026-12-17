@@ -874,7 +874,7 @@ export async function restoreInventoryForOrder(
               ? `Cancellation: ${options.reason}`
               : options?.reference
               ? `Order cancelled: ${options.reference}`
-              : 'Order cancelled — stock restored',
+              : 'Order cancelled - stock restored',
             restaurant_id: restaurantId,
           });
 

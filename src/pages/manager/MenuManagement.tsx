@@ -762,7 +762,7 @@ export function MenuManagement() {
         <Modal
           isOpen={!!trackingItem}
           onClose={() => setTrackingItem(null)}
-          title={`${invMap[trackingItem?.id ?? ''] ? 'Update Stock' : 'Enable Stock Tracking'} — ${trackingItem?.name ?? ''}`}
+          title={`${invMap[trackingItem?.id ?? ''] ? 'Update Stock' : 'Enable Stock Tracking'} - ${trackingItem?.name ?? ''}`}
         >
           <div className="space-y-4">
             <p className="text-sm text-slate-400">

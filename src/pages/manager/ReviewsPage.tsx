@@ -112,7 +112,7 @@ export function ReviewsPage() {
             <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 mb-6">
               <div className="flex flex-col sm:flex-row sm:items-center gap-6">
                 <div className="text-center sm:border-r sm:border-slate-700 sm:pr-6 flex-shrink-0">
-                  <p className="text-5xl font-bold text-amber-400">{stats.avgRating ?? '—'}</p>
+                  <p className="text-5xl font-bold text-amber-400">{stats.avgRating ?? '-'}</p>
                   <Stars rating={Math.round(stats.avgRating ?? 0)} size="md" />
                   <p className="text-xs text-slate-400 mt-1">{stats.total} reviews</p>
                 </div>
@@ -177,7 +177,7 @@ export function ReviewsPage() {
                     {r.customerName && <span className="text-xs text-slate-500">· {r.customerName}</span>}
                   </div>
                   <time className="text-xs text-slate-500 flex-shrink-0">
-                    {r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+                    {r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
                   </time>
                 </div>
                 {r.comment && <p className="text-sm text-slate-300 italic">"{r.comment}"</p>}
@@ -209,7 +209,7 @@ export function ReviewsPage() {
                       <Stars rating={r.rating} />
                       {r.customerName && <span className="text-xs text-slate-500">· {r.customerName}</span>}
                       <time className="text-xs text-slate-500">
-                        {r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+                        {r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
                       </time>
                     </div>
                     {r.comment && <p className="text-sm text-slate-300 italic">"{r.comment}"</p>}

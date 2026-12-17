@@ -117,7 +117,7 @@ export function PromotionsManagement() {
   }
 
   function formatDate(d?: string) {
-    if (!d) return '—';
+    if (!d) return '-';
     return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 

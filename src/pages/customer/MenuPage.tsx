@@ -618,7 +618,7 @@ export function MenuPage({ onAddToCart }: MenuPageProps) {
                 size="lg"
                 disabled={!requiredGroupsMet}
               >
-                {!requiredGroupsMet ? 'Select required options' : `Add to Cart — ${formatPrice((getEffectivePrice(selectedItem) + modifierAdjustment) * quantity)}`}
+                {!requiredGroupsMet ? 'Select required options' : `Add to Cart - ${formatPrice((getEffectivePrice(selectedItem) + modifierAdjustment) * quantity)}`}
               </Button>
             </div>
           </div>
