@@ -161,6 +161,9 @@ function formatReceiptAsText(receipt: ReceiptData, customMessage?: string): stri
   // Totals
   lines.push('*Summary:*');
   lines.push(`Subtotal: ${formatReceiptAmount(receipt.subtotal)}`);
+  if ((receipt.discount ?? 0) > 0) {
+    lines.push(`Discount${receipt.discountDescription ? ` ${receipt.discountDescription}` : ''}: -${formatReceiptAmount(receipt.discount ?? 0)}`);
+  }
   if (receipt.taxRate > 0) {
     lines.push(`Tax (${receipt.taxRate}%): ${formatReceiptAmount(receipt.taxAmount)}`);
   }
@@ -196,6 +199,7 @@ function formatReceiptAsText(receipt: ReceiptData, customMessage?: string): stri
   // Footer
   lines.push('Thank you for choosing us!');
   lines.push(`Receipt ID: ${receipt.receiptId}`);
+  if (!receipt.osdcReceiptSign && !receipt.osdcReceiptNo) lines.push('This is not an official receipt');
   
   return lines.join('\n');
 }
@@ -269,6 +273,10 @@ function formatReceiptAsHTML(receipt: ReceiptData, customMessage?: string): stri
       <td style="padding: 4px 0;">Subtotal:</td>
       <td style="padding: 4px 0; text-align: right;">${formatReceiptAmount(receipt.subtotal)}</td>
     </tr>
+    ${(receipt.discount ?? 0) > 0 ? `<tr>
+      <td style="padding: 4px 0;">Discount${receipt.discountDescription ? ` ${receipt.discountDescription}` : ''}:</td>
+      <td style="padding: 4px 0; text-align: right;">-${formatReceiptAmount(receipt.discount ?? 0)}</td>
+    </tr>` : ''}
     ${taxRow}
     <tr style="font-weight: bold; font-size: 1.1em;">
       <td style="padding: 8px 0 4px;">TOTAL:</td>
@@ -298,6 +306,7 @@ function formatReceiptAsHTML(receipt: ReceiptData, customMessage?: string): stri
   <div style="text-align: center; margin-top: 16px;">
     <p style="margin: 4px 0;">Thank you for choosing us!</p>
     <p style="margin: 4px 0; font-size: 0.8em; color: #999;">Receipt ID: ${receipt.receiptId}</p>
+    ${receipt.osdcReceiptSign || receipt.osdcReceiptNo ? '' : '<p style="margin: 4px 0; font-weight: bold;">This is not an official receipt</p>'}
   </div>
 </body>
 </html>
@@ -322,6 +331,9 @@ function formatReceiptAsSMS(receipt: ReceiptData, customMessage?: string): strin
   lines.push('');
   
   lines.push(`Subtotal: ${formatReceiptAmount(receipt.subtotal)}`);
+  if ((receipt.discount ?? 0) > 0) {
+    lines.push(`Discount${receipt.discountDescription ? ` ${receipt.discountDescription}` : ''}: -${formatReceiptAmount(receipt.discount ?? 0)}`);
+  }
   if (receipt.taxRate > 0) {
     lines.push(`Tax: ${formatReceiptAmount(receipt.taxAmount)}`);
   }
@@ -347,6 +359,7 @@ function formatReceiptAsSMS(receipt: ReceiptData, customMessage?: string): strin
   
   lines.push('Thank you!');
   
+  if (!receipt.osdcReceiptSign && !receipt.osdcReceiptNo) lines.push('This is not an official receipt');
   return lines.join('\n');
 }
 
