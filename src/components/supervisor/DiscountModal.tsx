@@ -55,6 +55,7 @@ export function DiscountModal({ orderId, orderLabel, fullTotal, currentDiscount,
       const manager = managers.find((m) => m.id === managerId);
       const updated = await applyOrderDiscount(orderId, {
         amount,
+        percent: amount > 0 && mode === 'percent' ? Math.min(100, num) : null,
         reason: reason.trim(),
         approvedBy: managerId,
         approvedByName: manager?.name ?? '',

@@ -700,7 +700,7 @@ export interface PaymentBreakdownEntry {
  */
 export async function applyOrderDiscount(
   orderId: string,
-  opts: { amount: number; reason: string; approvedBy: string; approvedByName: string },
+  opts: { amount: number; percent?: number | null; reason: string; approvedBy: string; approvedByName: string },
 ): Promise<Order> {
   const restaurantId = getRestaurantId();
   if (!restaurantId) throw new Error('No company selected');
@@ -725,21 +725,25 @@ export async function applyOrderDiscount(
   const fullTotal = (Number(current.total) || 0) + (Number(current.manual_discount) || 0);
   const amount = Math.min(Math.max(0, Math.round(opts.amount * 100) / 100), fullTotal);
 
-  const { data, error } = await db
-    .from('orders')
-    .update({
+  const fields: Record<string, unknown> = {
       total: fullTotal - amount,
       manual_discount: amount,
+      discount_percent: opts.percent ?? null,
       discount_reason: amount > 0 ? opts.reason : null,
       discount_approved_by: amount > 0 ? opts.approvedBy : null,
       discount_approved_by_name: amount > 0 ? opts.approvedByName : null,
       discount_approved_at: amount > 0 ? new Date().toISOString() : null,
       updated_at: new Date().toISOString(),
-    })
-    .eq('id', orderId)
-    .eq('restaurant_id', restaurantId)
-    .select()
-    .single();
+  };
+  const save = () =>
+    db.from('orders').update(fields).eq('id', orderId).eq('restaurant_id', restaurantId).select().single();
+  let { data, error } = await save();
+  // 082 may have been run before discount_percent was added to it; the receipt
+  // then shows the amount only.
+  if (error && /discount_percent/.test(error.message || '')) {
+    delete fields.discount_percent;
+    ({ data, error } = await save());
+  }
   if (error) throw error;
   return data as Order;
 }

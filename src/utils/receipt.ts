@@ -135,7 +135,8 @@ export interface ReceiptData {
   receiptId: string;
   orderType: 'dine-in' | 'takeout' | 'delivery';
   tableNumber?: number;
-  serverName: string;
+  /** Waiter who served the order; the line is left out when unknown. */
+  serverName?: string;
   orderDate: Date | string;
 
   // Customer Info
@@ -197,7 +198,8 @@ export interface BuildReceiptOptions {
   restaurantCountry?: string;
   restaurantMomoCode?: string;
   taxRate: number;
-  serverName: string;
+  /** Waiter who served the order; the line is left out when unknown. */
+  serverName?: string;
   orderType?: 'dine-in' | 'takeout' | 'delivery';
   customerName?: string;
   payments?: PaymentEntry[];       // preferred: full split-payment list
@@ -285,7 +287,8 @@ export function orderToReceiptData(
     currency: 'RWF',
     subtotal: total + discount,
     taxRate: 0,
-    ...(discount > 0 ? { discount, discountDescription: o.discount_reason ?? o.discountReason ?? undefined } : {}),
+    // The customer sees only the percentage or amount; the reason stays internal.
+    ...(discount > 0 ? { discount, discountDescription: Number(o.discount_percent) > 0 ? `${Number(o.discount_percent)}%` : undefined } : {}),
     taxAmount: 0,
     total,
 
@@ -480,7 +483,7 @@ export function buildReceiptHtml(receipt: ReceiptData, printerWidth: '58mm' | '8
     <tr><td>Date &amp; Time</td> <td>${formatDateTime(orderDate)}</td></tr>
     <tr><td>Type</td>            <td>${orderTypeDisplay}</td></tr>
     ${tableNumber  ? `<tr><td>Table</td><td>${tableNumber}</td></tr>` : ''}
-    <tr><td>Served by</td>       <td>${serverName}</td></tr>
+    ${serverName ? `<tr><td>Served by</td><td>${serverName}</td></tr>` : ''}
     ${customerName ? `<tr><td>Customer</td><td>${customerName}</td></tr>` : ''}
   </table>
 
@@ -497,7 +500,7 @@ export function buildReceiptHtml(receipt: ReceiptData, printerWidth: '58mm' | '8
     ${taxRate > 0 || (receipt.discount ?? 0) > 0 ? `
     <tr><td>Subtotal</td><td>${fmt(receipt.subtotal)}</td></tr>` : ''}
     ${(receipt.discount ?? 0) > 0 ? `
-    <tr><td>Discount${receipt.discountDescription ? ` (${receipt.discountDescription})` : ''}</td><td>-${fmt(receipt.discount ?? 0)}</td></tr>` : ''}
+    <tr><td>Discount${receipt.discountDescription ? ` ${receipt.discountDescription}` : ''}</td><td>-${fmt(receipt.discount ?? 0)}</td></tr>` : ''}
     ${taxRate > 0 ? `
     <tr><td>Tax (${taxRate}%)</td><td>${fmt(taxAmount)}</td></tr>` : ''}
     <tr class="grand">

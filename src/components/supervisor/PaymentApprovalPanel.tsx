@@ -412,7 +412,7 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
         restaurantCountry: restaurantInfo?.country,
         restaurantMomoCode: restaurantInfo?.momoCode,
         taxRate: 0,
-        serverName: staffName,
+        serverName: getWaiterName(order) ?? undefined,
         orderType: 'dine-in',
         notes: `Full bill - ${(order.items || []).length} items`,
       });
@@ -949,6 +949,7 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
             const patch = {
               total: Number(updated.total) || 0,
               manual_discount: updated.manual_discount,
+              discount_percent: updated.discount_percent,
               discount_reason: updated.discount_reason,
               discount_approved_by: updated.discount_approved_by,
               discount_approved_by_name: updated.discount_approved_by_name,
