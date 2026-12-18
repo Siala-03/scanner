@@ -557,10 +557,11 @@ export function buildReceiptHtml(receipt: ReceiptData, printerWidth: '58mm' | '8
   <hr class="solid">
 
   <div class="footer">
-    <div class="thanks">Thank you for chosing us!</div>
+    <div class="thanks">Thank you for choosing us!</div>
     <div>We hope to see you again soon.</div>
     <div style="font-size:8pt;font-weight:900;margin-top:4px">${receiptId}</div>
     <div class="powered">Powered by SERVV</div>
+    ${osdcReceiptSign || osdcReceiptNo ? '' : `<div style="font-size:8pt;font-weight:900;margin-top:6px">This is not an official receipt</div>`}
   </div>
 
 </div>

@@ -294,7 +294,7 @@ function buildOrderReceiptLines(receipt: ReceiptData): string[] {
   }
 
   add(divider('='));
-  add(pad('Thank you for chosing us!', COLS, 'center'));
+  add(pad('Thank you for choosing us!', COLS, 'center'));
   add(pad('Powered by SERVV IQ', COLS, 'center'));
   add(divider('='));
 

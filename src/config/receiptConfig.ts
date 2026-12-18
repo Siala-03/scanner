@@ -77,7 +77,7 @@ export const defaultReceiptConfig: ReceiptConfig = {
   autoPrint: false,
 
   // Footer Message
-  footerMessage: 'Thank you for chosing us!',
+  footerMessage: 'Thank you for choosing us!',
   
   // Social Media (optional)
   socialMedia: {
