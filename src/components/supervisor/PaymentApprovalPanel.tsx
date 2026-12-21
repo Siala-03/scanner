@@ -17,6 +17,7 @@ import { PrinterIcon } from 'lucide-react';
 import { getCreditAccounts, createCreditAccount, addCreditCharge } from '../../api/credit';
 import type { CustomerCreditAccount } from '../../types/credit';
 import { DiscountModal } from './DiscountModal';
+import { liveItems } from '../../utils/orderItems';
 
 interface Order {
   id: string;
@@ -372,11 +373,9 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
   };
 
   const handlePrintKOT = (order: Order) => {
-    const raw = Array.isArray((order as any).items)
-      ? (order as any).items
-      : typeof (order as any).items === 'string'
-        ? (() => { try { const p = JSON.parse((order as any).items); return Array.isArray(p) ? p : []; } catch { return []; } })()
-        : [];
+    // Kitchen ticket: food only (drinks go on the bar chit), no voided items.
+    const raw = liveItems(order, 'kitchen');
+    if (raw.length === 0) { alert('No kitchen items on this order.'); return; }
 
     const kotItems = raw.map((item: any) => ({
       quantity: item.quantity ?? 1,

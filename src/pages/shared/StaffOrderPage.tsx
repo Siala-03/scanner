@@ -26,6 +26,7 @@ import { supabase } from '../../lib/supabase';
 import { fetchKitchenOrders } from '../../api/orders';
 import { formatPrice } from '../../utils/currency';
 import { buildReceiptHtml, buildChitHtml, orderToReceiptData, printReceipt } from '../../utils/receipt';
+import { liveItems, itemRound, latestRound } from '../../utils/orderItems';
 import { markBillPresented, isBillPresented } from '../../utils/billTracking';
 import { markTableSessionPendingCloseFromReceipt } from '../../utils/tableSessions';
 import type { ReceiptData } from '../../utils/receipt';
@@ -199,6 +200,8 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
   // rather than being forced to cancel an entire round or the whole order.
   const [cancelRoundMode, setCancelRoundMode] = useState(false);
   const [selectedCancelItemIds, setSelectedCancelItemIds] = useState<Set<string>>(new Set());
+  // Partial voids: how many of a selected item to void (e.g. 2 of 6). Unset = all.
+  const [cancelQtys, setCancelQtys] = useState<Record<string, number>>({});
   const [cancelReason, setCancelReason] = useState('');
   const [submittingCancel, setSubmittingCancel] = useState(false);
   const [cancelRequestedOrderIds, setCancelRequestedOrderIds] = useState<Set<string>>(new Set());
@@ -425,7 +428,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
     setConfirmOccupied(null);
     setExistingOrderForEntry(existingOrder);
     setCancelRoundMode(false);
-    setSelectedCancelItemIds(new Set());
+    setSelectedCancelItemIds(new Set()); setCancelQtys({});
     setCancelReason('');
     // Rotate the key on every new table selection so a stale key from a
     // previously failed-but-actually-created order can never be reused
@@ -518,8 +521,26 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
     return 'Supervisor';
   };
 
-  const printChitForOrder = (order: Order, windowName?: string) => {
+  /**
+   * Bar chit: drinks only (food goes to the kitchen on the KOT), voided items
+   * left out. With latestRound, only the most recently added items print, under
+   * an "ADDED ITEMS" heading, so the bar never re-makes earlier rounds.
+   * Returns false when there is nothing for the bar.
+   */
+  const printChitForOrder = (order: Order, windowName?: string, opts: { latestRound?: boolean; heading?: string } = {}): boolean => {
     const label = order.tableNumber != null ? `Table ${order.tableNumber}` : 'Bar / Walk-up';
+    let barItems = liveItems(order, 'bar');
+    let heading = opts.heading;
+    if (opts.latestRound) {
+      const round = latestRound(liveItems(order));
+      barItems = barItems.filter((item) => itemRound(item) === round);
+      if (round > 1 && !heading) heading = `ADDED ITEMS (ROUND ${round})`;
+    }
+    if (barItems.length === 0) return false;
+    const chitTotal = barItems.reduce(
+      (sum, item: any) => sum + (Number(item.totalPrice ?? item.total_price) || (Number(item.unitPrice ?? item.unit_price) || 0) * (Number(item.quantity) || 0)),
+      0,
+    );
     try {
       printReceipt(buildChitHtml({
         restaurantName: restaurantName,
@@ -533,17 +554,20 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
         orderNumber: order.orderNumber ?? order.id,
         tableLabel: label,
         waiterName: staffNameById(order.assignedWaiterId) || resolveStaffName() || undefined,
-        items: order.items.map((item: any) => ({
+        items: barItems.map((item: any) => ({
           quantity: item.quantity,
           name: item.menuItemName ?? item.menu_item_name ?? item.menuItem?.name ?? 'Item',
           notes: item.specialInstructions || item.special_instructions || undefined,
           totalPrice: item.totalPrice ?? item.total_price,
         })),
-        total: order.total,
+        total: chitTotal,
+        heading,
         notes: (order as any).notes?.trim() || undefined,
       }), undefined, windowName);
+      return true;
     } catch {
       alert('Could not open print window. Please allow pop-ups in your browser.');
+      return false;
     }
   };
 
@@ -553,7 +577,12 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
     const round = lastRoundOrderRef.current;
     if (!round) return;
     const synced = lastPlacedOrderRef.current;
-    printChitForOrder({ ...round, id: synced?.id ?? round.id, orderNumber: synced?.orderNumber ?? round.orderNumber }, 'chit_print');
+    // Only this round's drinks; nothing prints when the round was all food.
+    printChitForOrder(
+      { ...round, id: synced?.id ?? round.id, orderNumber: synced?.orderNumber ?? round.orderNumber },
+      'chit_print',
+      { heading: (round as any).isAddition ? 'ADDED ITEMS' : undefined },
+    );
   };
 
   const buildReceiptDataFor = (order: Order, notesOverride?: string): ReceiptData => orderToReceiptData(order, {
@@ -695,6 +724,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
         unitPrice: c.unitPrice,
         totalPrice: c.unitPrice * c.quantity,
         specialInstructions: c.notes || undefined,
+        requiresKitchen: cartItemNeedsKitchen(c),
         status: 'pending',
       }));
       const localOrder: Order = {
@@ -716,7 +746,9 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
       setSuccessTable(label);
       setLastPlacedOrder(localOrder);
       lastPlacedOrderRef.current = localOrder;
-      lastRoundOrderRef.current = { ...localOrder, assignedWaiterId: selectedStaffId || undefined } as Order;
+      // isAddition: these items were added to an existing order, so the bar chit
+      // is headed "ADDED ITEMS" and holds only this round.
+      lastRoundOrderRef.current = { ...localOrder, assignedWaiterId: selectedStaffId || undefined, isAddition: !!mergeIntoOrderId } as Order;
       setCart([]);
       setOrderNotes('');
       const idempotencyKey = submitKeyRef.current;
@@ -1016,7 +1048,9 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
             add to it, start a separate order, or request its cancellation */}
         {confirmOccupied !== null && (() => {
           const { tableNumber, activeOrder } = confirmOccupied;
-          const rounds = [...new Set((activeOrder.items || []).map((i: any) => i.round ?? 1))].sort((a, b) => a - b) as number[];
+          // Items already voided stay on the order for the record, but aren't shown or voidable again.
+          const liveOrderItems = (activeOrder.items || []).filter((i: any) => i.status !== 'cancelled');
+          const rounds = [...new Set(liveOrderItems.map((i: any) => i.round ?? 1))].sort((a, b) => a - b) as number[];
           const alreadyRequested = cancelRequestedOrderIds.has(activeOrder.id);
 
           const submitCancelRequest = async () => {
@@ -1026,13 +1060,16 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
               await requestOrderCancellation(activeOrder.id, {
                 reason: cancelReason.trim(),
                 itemIds: Array.from(selectedCancelItemIds),
+                itemQuantities: Object.fromEntries(
+                  Object.entries(cancelQtys).filter(([id]) => selectedCancelItemIds.has(id)),
+                ),
                 requestedBy: selectedStaffId || getStaffId() || undefined,
                 requestedByName: selectedStaffName || resolveStaffName(),
               });
               setCancelRequestedOrderIds((prev) => new Set(prev).add(activeOrder.id));
               setCancelRoundMode(false);
               setCancelReason('');
-              setSelectedCancelItemIds(new Set());
+              setSelectedCancelItemIds(new Set()); setCancelQtys({});
             } catch (e) {
               console.error(e);
               alert('Failed to submit cancellation request. Please try again.');
@@ -1059,7 +1096,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
                     <div className="max-h-52 overflow-y-auto px-5 py-3">
                       <p className="mb-2 text-xs font-medium text-slate-500">Items currently on this table:</p>
                       <div className="space-y-1.5">
-                        {activeOrder.items.map((item, i) => (
+                        {liveOrderItems.map((item: any, i: number) => (
                           <div key={i} className="flex items-center justify-between gap-3 text-sm">
                             <span className="flex-1 truncate text-slate-200">{item.menuItemName || 'Item'}</span>
                             <span className="shrink-0 text-slate-500">×{item.quantity}</span>
@@ -1130,7 +1167,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
                     <p className="text-sm font-semibold text-red-300">Select items to cancel</p>
 
                     {rounds.map((r) => {
-                      const roundItems = (activeOrder.items || []).filter((i: any) => (i.round ?? 1) === r);
+                      const roundItems = liveOrderItems.filter((i: any) => (i.round ?? 1) === r);
                       if (roundItems.length === 0) return null;
                       const roundItemIds = roundItems.map((i: any) => i.id).filter(Boolean);
                       const allSelected = roundItemIds.length > 0 && roundItemIds.every((id: string) => selectedCancelItemIds.has(id));
@@ -1169,7 +1206,26 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
                                     className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-red-500 focus:ring-red-500/40"
                                   />
                                   <span className="flex-1 truncate text-sm text-slate-200">{item.quantity}× {item.menuItemName || 'Item'}</span>
-                                  <span className="shrink-0 text-xs font-medium text-slate-400">{formatPrice((item.unitPrice || 0) * item.quantity)}</span>
+                                  {checked && item.quantity > 1 ? (
+                                    // Partial void: choose how many were returned
+                                    <span className="flex shrink-0 items-center gap-1" onClick={(e) => e.preventDefault()}>
+                                      <button
+                                        type="button"
+                                        onClick={() => setCancelQtys((p) => ({ ...p, [item.id]: Math.max(1, (p[item.id] ?? item.quantity) - 1) }))}
+                                        className="h-6 w-6 rounded bg-slate-700 text-slate-200 hover:bg-slate-600"
+                                        aria-label="Void fewer"
+                                      >-</button>
+                                      <span className="w-12 text-center text-xs text-red-300">{cancelQtys[item.id] ?? item.quantity} of {item.quantity}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setCancelQtys((p) => ({ ...p, [item.id]: Math.min(item.quantity, (p[item.id] ?? item.quantity) + 1) }))}
+                                        className="h-6 w-6 rounded bg-slate-700 text-slate-200 hover:bg-slate-600"
+                                        aria-label="Void more"
+                                      >+</button>
+                                    </span>
+                                  ) : (
+                                    <span className="shrink-0 text-xs font-medium text-slate-400">{formatPrice((item.unitPrice || 0) * item.quantity)}</span>
+                                  )}
                                 </label>
                               );
                             })}
@@ -1187,7 +1243,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
                     />
                     <div className="flex gap-2">
                       <button
-                        onClick={() => { setCancelRoundMode(false); setCancelReason(''); setSelectedCancelItemIds(new Set()); }}
+                        onClick={() => { setCancelRoundMode(false); setCancelReason(''); setSelectedCancelItemIds(new Set()); setCancelQtys({}); }}
                         className="flex-1 rounded-lg bg-slate-700 py-2 text-sm text-slate-300 transition-colors hover:bg-slate-600"
                       >
                         Back
@@ -1270,7 +1326,12 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
                             </button>
                             {restaurantInfo?.barChitEnabled !== false && (
                               <button
-                                onClick={() => printChitForOrder(order)}
+                                onClick={() => {
+                                  // Latest round only, so reprinting never repeats earlier drinks.
+                                  if (!printChitForOrder(order, undefined, { latestRound: true })) {
+                                    alert('No bar items in the latest round of this order.');
+                                  }
+                                }}
                                 className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-600 bg-slate-900 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-700"
                               >
                                 <PrinterIcon className="h-3.5 w-3.5" />

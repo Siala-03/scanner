@@ -144,7 +144,7 @@ function OrderDetailModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {order.items.map((item, i) => {
+                      {order.items.filter((item: any) => item.status !== 'cancelled').map((item, i) => {
                         const name = item.menuItem?.name ?? item.menuItemName ?? 'Unknown item';
                         const unit = item.unitPrice ?? 0;
                         const subtotal = item.totalPrice ?? unit * item.quantity;
@@ -155,7 +155,9 @@ function OrderDetailModal({
                               <span className={targeted ? 'text-red-300' : ''}>{name}</span>
                               {targeted && (
                                 <span className="ml-1.5 inline-flex items-center rounded-full border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 text-[10px] font-medium text-red-300 align-middle">
-                                  Requested
+                                  {req.item_quantities?.[item.id!] && req.item_quantities[item.id!] < item.quantity
+                                    ? `Void ${req.item_quantities[item.id!]} of ${item.quantity}`
+                                    : 'Requested'}
                                 </span>
                               )}
                               {item.specialInstructions && (

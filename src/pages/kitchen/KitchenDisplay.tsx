@@ -7,6 +7,7 @@ import { fetchKitchenOrders as fetchKitchenOrdersFromDb, updateOrderStatus as up
 import { fetchRestaurantPublic } from '../../api/restaurants';
 import { apiRequest } from '../../api/http';
 import { buildKitchenTicketHtml, printKitchenTicket } from '../../utils/receipt';
+import { liveItems } from '../../utils/orderItems';
 
 interface KitchenOrder {
   id: string;
@@ -110,7 +111,8 @@ async function fetchKitchenOrders(restaurantId?: string): Promise<KitchenOrder[]
         tableNumber: o.tableNumber || o.table_number,
         status: o.status,
         notes: o.notes,
-        items: Array.isArray(o.items) ? o.items.map((item: any) => ({
+        // Food only: drinks on the same order are the bar's, voided items are gone.
+        items: Array.isArray(o.items) ? liveItems(o, 'kitchen').map((item: any) => ({
           name: item.menuItem?.name || item.menuItemName || item.menu_item_name || getMenuItemName(item.menuItemId || item.menu_item_id || item.id),
           quantity: item.quantity ?? 1,
           notes: item.notes ?? item.specialInstructions
@@ -119,7 +121,9 @@ async function fetchKitchenOrders(restaurantId?: string): Promise<KitchenOrder[]
         loyaltyFreeItemId: o.loyaltyFreeItemId || o.loyalty_free_item_id,
         loyaltyDiscount: o.loyaltyDiscount || o.loyalty_discount,
         requiresKitchen: o.requiresKitchen ?? o.requires_kitchen
-      }));
+      }))
+      // An order whose food was all voided, or that only had drinks, has nothing to cook.
+      .filter((o: any) => o.items.length > 0);
   } catch (e) {
     console.error('Failed to fetch from API:', e);
     return [];
@@ -226,7 +230,7 @@ export function KitchenDisplay({ onLogout, restaurantId, restaurantName }: { onL
       status,
       notes: rawOrder.notes || rawOrder.note,
       items: Array.isArray(rawOrder.items)
-        ? rawOrder.items.map((item: any) => ({
+        ? liveItems(rawOrder, 'kitchen').map((item: any) => ({
             name: item.menuItem?.name || item.menuItemName || item.menu_item_name || getMenuItemName(item.menuItemId || item.menu_item_id || item.id),
             quantity: item.quantity ?? 1,
             notes: item.notes ?? item.specialInstructions ?? item.special_instructions
@@ -239,6 +243,8 @@ export function KitchenDisplay({ onLogout, restaurantId, restaurantName }: { onL
     };
 
     setOrders((prev) => {
+      // Nothing left to cook (all food voided, or drinks only): drop it from the screen.
+      if (normalizedOrder.items.length === 0) return prev.filter((order) => order.id !== normalizedOrder.id);
       const index = prev.findIndex((order) => order.id === normalizedOrder.id);
       if (index >= 0) {
         return prev.map((order) => (order.id === normalizedOrder.id ? normalizedOrder : order));

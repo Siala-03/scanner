@@ -63,6 +63,8 @@ export interface OrderCancellationRequest {
   // Item ids the request targets. Empty = whole order (legacy behavior, also
   // used when every item on the order was selected).
   item_ids: string[];
+  // How many of each targeted item to void (e.g. 2 of 6). Missing = all of it.
+  item_quantities: Record<string, number>;
   requested_by: string | null;
   requested_by_name: string | null;
   requested_at: string;
@@ -171,6 +173,46 @@ export async function fetchOrdersByDateRange(startDate: string, endDate: string,
     if (!data || data.length < PAGE) break;
   }
   return rows;
+}
+
+// Page through a filtered orders query (Supabase caps each response at 1,000 rows).
+async function fetchAllOrderRows(
+  columns: string,
+  filter: (q: any) => any,
+  restaurantId?: string,
+): Promise<any[]> {
+  const restaurant = restaurantId || getRestaurantId();
+  if (!restaurant) return [];
+  const PAGE = 1000;
+  const rows: any[] = [];
+  for (let from = 0; from < 50_000; from += PAGE) {
+    const { data, error } = await filter(
+      db.from('orders').select(columns).eq('restaurant_id', restaurant),
+    ).order('id').range(from, from + PAGE - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE) break;
+  }
+  return rows;
+}
+
+/** Every unpaid, non-cancelled order, however old (the live list only holds 48 h). */
+export async function fetchUnpaidTotals(restaurantId?: string): Promise<{ count: number; total: number }> {
+  const rows = await fetchAllOrderRows(
+    'total',
+    (q) => q.not('payment_status', 'in', '("confirmed","paid")').neq('status', 'cancelled'),
+    restaurantId,
+  );
+  return { count: rows.length, total: rows.reduce((s, r) => s + (Number(r.total) || 0), 0) };
+}
+
+/** Orders whose payment was confirmed at or after `sinceIso`, for "collected today". */
+export async function fetchPaymentsConfirmedSince(sinceIso: string, restaurantId?: string): Promise<any[]> {
+  return fetchAllOrderRows(
+    'id, total, status, payment_status, payment_type, payment_breakdown',
+    (q) => q.gte('payment_confirmed_at', sinceIso),
+    restaurantId,
+  );
 }
 
 export async function fetchKitchenOrders(restaurantId?: string): Promise<Order[]> {
@@ -903,17 +945,32 @@ export async function cancelOrder(id: string, reason?: string): Promise<void> {
 
 // jsonb should already deserialize to an array via supabase-js, but stay defensive
 // like the rest of this file in case a raw string ever comes back.
+// item_ids entries are plain ids (void the whole line) or { id, qty } (void part
+// of it). Both shapes live in the same jsonb column, so no migration is needed.
 function normalizeCancellationRequest(raw: any): OrderCancellationRequest {
-  let itemIds = raw?.item_ids;
-  if (typeof itemIds === 'string') {
-    try { itemIds = JSON.parse(itemIds); } catch { itemIds = []; }
+  let entries = raw?.item_ids;
+  if (typeof entries === 'string') {
+    try { entries = JSON.parse(entries); } catch { entries = []; }
   }
-  return { ...raw, item_ids: Array.isArray(itemIds) ? itemIds : [] } as OrderCancellationRequest;
+  const ids: string[] = [];
+  const quantities: Record<string, number> = {};
+  (Array.isArray(entries) ? entries : []).forEach((e: any) => {
+    if (typeof e === 'string') ids.push(e);
+    else if (e && typeof e.id === 'string') {
+      ids.push(e.id);
+      if (Number(e.qty) > 0) quantities[e.id] = Number(e.qty);
+    }
+  });
+  return { ...raw, item_ids: ids, item_quantities: quantities } as OrderCancellationRequest;
 }
 
 export async function requestOrderCancellation(
   orderId: string,
-  opts?: { reason?: string; restaurantId?: string; requestedBy?: string; requestedByName?: string; itemIds?: string[] }
+  opts?: {
+    reason?: string; restaurantId?: string; requestedBy?: string; requestedByName?: string; itemIds?: string[];
+    /** Partial voids: how many of an item to void. Omitted ids are voided in full. */
+    itemQuantities?: Record<string, number>;
+  }
 ): Promise<OrderCancellationRequest> {
   const restaurantId = opts?.restaurantId || getRestaurantId();
   if (!restaurantId) throw new Error('No company selected');
@@ -936,7 +993,9 @@ export async function requestOrderCancellation(
     restaurant_id: restaurantId,
     status: 'pending' as const,
     reason: opts?.reason?.trim() || null,
-    item_ids: opts?.itemIds ?? [],
+    item_ids: (opts?.itemIds ?? []).map((id) =>
+      opts?.itemQuantities?.[id] ? { id, qty: opts.itemQuantities[id] } : id,
+    ),
     requested_by: opts?.requestedBy || getStaffId(),
     requested_by_name: opts?.requestedByName || getStaffName(),
     requested_at: now,
@@ -999,7 +1058,13 @@ export async function fetchOrderCancellationRequests(
  * cancelled instead via cancelOrder so it doesn't linger as an "active" order
  * with nothing left on it.
  */
-export async function cancelOrderItems(orderId: string, itemIds: string[], reason?: string): Promise<void> {
+export async function cancelOrderItems(
+  orderId: string,
+  itemIds: string[],
+  reason?: string,
+  /** How many of each item to void; an item not listed is voided in full. */
+  quantities: Record<string, number> = {},
+): Promise<void> {
   const restaurantId = getRestaurantId();
   if (!restaurantId) throw new Error('No company selected');
   if (!itemIds.length) throw new Error('No items specified for cancellation');
@@ -1020,25 +1085,56 @@ export async function cancelOrderItems(orderId: string, itemIds: string[], reaso
   const items = Array.isArray(rawItems) ? rawItems : [];
 
   const idSet = new Set(itemIds);
-  const cancelledItems = items.filter((i: any) => idSet.has(i.id));
+  const isLive = (i: any) => i.status !== 'cancelled';
+  const now = Date.now();
+  const cancelledItems: any[] = [];
+  const updatedItems: any[] = [];
+
+  items.forEach((i: any) => {
+    if (!idSet.has(i.id) || !isLive(i)) { updatedItems.push(i); return; }
+    const qty = Number(i.quantity) || 0;
+    const voidQty = Math.min(qty, Math.max(1, Math.floor(Number(quantities[i.id]) || qty)));
+    const unit = Number(i.unit_price ?? i.unitPrice ?? (qty ? Number(i.total_price ?? i.totalPrice ?? 0) / qty : 0)) || 0;
+    if (voidQty >= qty) {
+      const whole = { ...i, status: 'cancelled', cancel_reason: reason || null };
+      updatedItems.push(whole);
+      cancelledItems.push(whole);
+      return;
+    }
+    // Partial void (e.g. 2 of 6 returned): the line keeps the rest, and the
+    // returned quantity is recorded as its own cancelled line for the audit trail.
+    const keep = qty - voidQty;
+    updatedItems.push({ ...i, quantity: keep, total_price: unit * keep, totalPrice: unit * keep });
+    const voided = {
+      ...i,
+      id: `${i.id}-void-${now}`,
+      quantity: voidQty,
+      total_price: unit * voidQty,
+      totalPrice: unit * voidQty,
+      status: 'cancelled',
+      cancel_reason: reason || null,
+    };
+    updatedItems.push(voided);
+    cancelledItems.push(voided);
+  });
+
   if (cancelledItems.length === 0) throw new Error('No matching items found to cancel');
 
-  const remainingItems = items.filter((i: any) => !idSet.has(i.id));
-
+  const remainingItems = updatedItems.filter(isLive);
   if (remainingItems.length === 0) {
     // Every item requested — same end state as cancelling the whole order.
     await cancelOrder(orderId, reason);
     return;
   }
 
-  const updatedItems = items.map((i: any) =>
-    idSet.has(i.id) ? { ...i, status: 'cancelled', cancel_reason: reason || null } : i
-  );
+  // Only live items count; earlier voids used to be added back into the total.
   const newSubtotal = remainingItems.reduce(
     (sum: number, i: any) => sum + Number(i.total_price ?? i.totalPrice ?? 0), 0
   );
   const existingTax = Number((order as any).tax ?? 0);
-  const newTotal = newSubtotal + existingTax;
+  // Keep any manager-approved discount, but never more than what's left.
+  const discount = Math.min(Number((order as any).manual_discount ?? 0) || 0, newSubtotal + existingTax);
+  const newTotal = newSubtotal + existingTax - discount;
 
   const { error: updateErr } = await db
     .from('orders')
@@ -1046,6 +1142,7 @@ export async function cancelOrderItems(orderId: string, itemIds: string[], reaso
       items: updatedItems,
       subtotal: newSubtotal,
       total: newTotal,
+      ...(discount !== Number((order as any).manual_discount ?? 0) ? { manual_discount: discount } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', orderId)
@@ -1091,7 +1188,7 @@ export async function approveOrderCancellationRequest(
   if (request.status === 'rejected') throw new Error('Request is already rejected');
 
   if (request.item_ids.length > 0) {
-    await cancelOrderItems(request.order_id, request.item_ids, request.reason ?? undefined);
+    await cancelOrderItems(request.order_id, request.item_ids, request.reason ?? undefined, request.item_quantities);
   } else {
     await cancelOrder(request.order_id, request.reason ?? undefined);
   }

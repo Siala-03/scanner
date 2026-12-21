@@ -235,7 +235,8 @@ export function orderToReceiptData(
       ? (() => { try { const p = JSON.parse(order.items as unknown as string); return Array.isArray(p) ? p : []; } catch { return []; } })()
       : [];
 
-  const items: ReceiptItemData[] = rawItems.map((item: any) => {
+  // Voided items stay on the order for the record but never print.
+  const items: ReceiptItemData[] = rawItems.filter((item: any) => item?.status !== 'cancelled').map((item: any) => {
     const quantity = Number(item.quantity ?? 1) || 1;
     const unitPrice = Number(item.unitPrice ?? item.unit_price ?? item.menuItem?.price ?? item.price ?? 0) || 0;
     const name = item.menuItemName || item.menu_item_name || item.menuItem?.name || item.name || 'Item';
@@ -602,6 +603,8 @@ export interface ChitData {
   time?: Date;
   items: Array<{ quantity: number; name: string; notes?: string; totalPrice?: number }>;
   total: number;
+  /** Banner over the items, e.g. "ADDED ITEMS" when this chit is a later round. */
+  heading?: string;
   notes?: string;
 }
 
@@ -609,7 +612,7 @@ export function buildChitHtml(data: ChitData, printerWidth: '58mm' | '80mm' = ge
   const {
     restaurantName, restaurantLogo, restaurantAddress, restaurantPhone,
     restaurantEmail, restaurantCity, restaurantCountry, restaurantMomoCode,
-    orderNumber, tableLabel, waiterName, items, total,
+    orderNumber, tableLabel, waiterName, items, total, heading,
   } = data;
   const now = data.time ?? new Date();
   const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -717,6 +720,7 @@ export function buildChitHtml(data: ChitData, printerWidth: '58mm' | '80mm' = ge
 
   <hr class="dashed">
 
+  ${heading ? `<div style="text-align:center;font-weight:900;letter-spacing:1px;margin:2px 0 4px">${heading}</div>` : ''}
   <table class="items">
     <tbody>${itemsHtml}</tbody>
   </table>

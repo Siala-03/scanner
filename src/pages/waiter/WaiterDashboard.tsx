@@ -36,6 +36,7 @@ import { useStaffKPIs } from '../../hooks/useKPIs';
 import { orderToReceiptData, buildReceiptHtml, printReceipt, buildKitchenTicketHtml, printKitchenTicket } from '../../utils/receipt';
 import { markBillPresented, isBillPresented } from '../../utils/billTracking';
 import { ReceiptShareModal } from '../../components/ui/ReceiptShareModal';
+import { liveItems } from '../../utils/orderItems';
 import { supabase } from '../../lib/supabase';
 import { markTableSessionPendingCloseFromReceipt } from '../../utils/tableSessions';
 import { OnlineOrdersForWaiter } from '../../components/waiter/OnlineOrdersSection';
@@ -543,17 +544,21 @@ function ActiveOrderRow({
   onPrintKOT?: (order: Order) => void;
   onShare?: (order: Order) => void;
   pendingCancel?: boolean;
-  onRequestCancelItems?: (orderId: string, itemIds: string[], reason: string) => Promise<void>;
+  onRequestCancelItems?: (orderId: string, itemIds: string[], reason: string, itemQuantities?: Record<string, number>) => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState(false);
   // Item-level cancellation: the waiter checks off specific items (with a
   // per-round "select all" shortcut) rather than voiding a whole round/order.
   const [cancelRoundMode, setCancelRoundMode] = useState(false);
   const [selectedCancelItemIds, setSelectedCancelItemIds] = useState<Set<string>>(new Set());
+  // Partial voids: how many of a selected item to void (e.g. 2 of 6). Unset = all.
+  const [cancelQtys, setCancelQtys] = useState<Record<string, number>>({});
   const [cancelReason, setCancelReason] = useState('');
   const [submittingCancel, setSubmittingCancel] = useState(false);
 
-  const rounds = [...new Set((order.items || []).map((i: any) => i.round ?? 1))].sort((a, b) => a - b) as number[];
+  // Voided items stay on the order for the record, but aren't shown or voidable again.
+  const liveOrderItems = (order.items || []).filter((i: any) => i.status !== 'cancelled');
+  const rounds = [...new Set(liveOrderItems.map((i: any) => i.round ?? 1))].sort((a, b) => a - b) as number[];
   const supervisorAssigned = hasSupervisorSourceTag(order);
   const cleanedNote = cleanSourceTag(order.notes || order.specialInstructions);
 
@@ -601,7 +606,7 @@ function ActiveOrderRow({
               )}
             </div>
             <p className="text-sm text-slate-400">
-              {order.items.length} item{order.items.length !== 1 ? 's' : ''} · {formatPrice(order.total)} · {timeAgo(order.createdAt)}
+              {liveOrderItems.length} item{liveOrderItems.length !== 1 ? 's' : ''} · {formatPrice(order.total)} · {timeAgo(order.createdAt)}
             </p>
             <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-500">
               <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-1">
@@ -668,7 +673,7 @@ function ActiveOrderRow({
             className="overflow-hidden"
           >
             <div className="space-y-2 border-t border-slate-700/80 px-4 pb-4 pt-4">
-              {order.items.map((item, i) => (
+              {liveOrderItems.map((item: any, i: number) => (
                 <div key={i} className="flex justify-between text-sm">
                   <span className="text-slate-200">
                     {item.quantity}× {item.menuItem?.name ?? item.menuItemName ?? 'Unknown'}
@@ -735,7 +740,7 @@ function ActiveOrderRow({
                     <p className="text-sm font-semibold text-red-300">Select items to cancel</p>
 
                     {rounds.map((r) => {
-                      const roundItems = (order.items || []).filter((i: any) => (i.round ?? 1) === r);
+                      const roundItems = liveOrderItems.filter((i: any) => (i.round ?? 1) === r);
                       if (roundItems.length === 0) return null;
                       const roundItemIds = roundItems.map((i: any) => i.id).filter(Boolean);
                       const allSelected = roundItemIds.length > 0 && roundItemIds.every((id: string) => selectedCancelItemIds.has(id));
@@ -774,7 +779,26 @@ function ActiveOrderRow({
                                     className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-red-500 focus:ring-red-500/40"
                                   />
                                   <span className="flex-1 truncate text-xs text-slate-300">{i.quantity}× {i.menuItem?.name ?? i.menuItemName ?? 'Unknown'}</span>
-                                  <span className="shrink-0 text-xs text-slate-500">{formatPrice((i.unitPrice ?? 0) * i.quantity)}</span>
+                                  {checked && i.quantity > 1 ? (
+                                    // Partial void: choose how many were returned
+                                    <span className="flex shrink-0 items-center gap-1" onClick={(e) => e.preventDefault()}>
+                                      <button
+                                        type="button"
+                                        onClick={() => setCancelQtys((p) => ({ ...p, [i.id]: Math.max(1, (p[i.id] ?? i.quantity) - 1) }))}
+                                        className="h-6 w-6 rounded bg-slate-700 text-slate-200 hover:bg-slate-600"
+                                        aria-label="Void fewer"
+                                      >-</button>
+                                      <span className="w-12 text-center text-xs text-red-300">{cancelQtys[i.id] ?? i.quantity} of {i.quantity}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setCancelQtys((p) => ({ ...p, [i.id]: Math.min(i.quantity, (p[i.id] ?? i.quantity) + 1) }))}
+                                        className="h-6 w-6 rounded bg-slate-700 text-slate-200 hover:bg-slate-600"
+                                        aria-label="Void more"
+                                      >+</button>
+                                    </span>
+                                  ) : (
+                                    <span className="shrink-0 text-xs text-slate-500">{formatPrice((i.unitPrice ?? 0) * i.quantity)}</span>
+                                  )}
                                 </label>
                               );
                             })}
@@ -792,7 +816,7 @@ function ActiveOrderRow({
                     />
                     <div className="flex gap-2">
                       <button
-                        onClick={() => { setCancelRoundMode(false); setCancelReason(''); setSelectedCancelItemIds(new Set()); }}
+                        onClick={() => { setCancelRoundMode(false); setCancelReason(''); setSelectedCancelItemIds(new Set()); setCancelQtys({}); }}
                         className="flex-1 py-2 rounded-lg bg-slate-700 text-slate-300 text-sm hover:bg-slate-600 transition-colors"
                       >
                         Cancel
@@ -801,11 +825,17 @@ function ActiveOrderRow({
                         disabled={selectedCancelItemIds.size === 0 || !cancelReason.trim() || submittingCancel}
                         onClick={async () => {
                           setSubmittingCancel(true);
-                          await onRequestCancelItems(order.id, Array.from(selectedCancelItemIds), cancelReason.trim());
+                          await onRequestCancelItems(
+                            order.id,
+                            Array.from(selectedCancelItemIds),
+                            cancelReason.trim(),
+                            Object.fromEntries(Object.entries(cancelQtys).filter(([id]) => selectedCancelItemIds.has(id))),
+                          );
                           setSubmittingCancel(false);
                           setCancelRoundMode(false);
                           setCancelReason('');
                           setSelectedCancelItemIds(new Set());
+                          setCancelQtys({});
                         }}
                         className="flex-1 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                       >
@@ -1379,7 +1409,10 @@ export function WaiterDashboard({
   };
 
   const handlePrintKOT = (order: Order) => {
-    const kotItems = (order.items || []).map((item) => ({
+    // Kitchen ticket: food only (drinks go on the bar chit), no voided items.
+    const kitchenItems = liveItems(order, 'kitchen');
+    if (kitchenItems.length === 0) { alert('No kitchen items on this order.'); return; }
+    const kotItems = kitchenItems.map((item: any) => ({
       quantity: item.quantity ?? 1,
       name: (item as any).menuItem?.name || (item as any).menuItemName || (item as any).menu_item_name || 'Item',
       notes: (item as any).notes ?? item.specialInstructions ?? (item as any).special_instructions,
@@ -1400,10 +1433,11 @@ export function WaiterDashboard({
     }
   };
 
-  const handleCancelItems = async (orderId: string, itemIds: string[], reason: string) => {
+  const handleCancelItems = async (orderId: string, itemIds: string[], reason: string, itemQuantities?: Record<string, number>) => {
     await requestOrderCancellation(orderId, {
       reason,
       itemIds,
+      itemQuantities,
       requestedBy: String(waiter.id),
       requestedByName: waiterName,
     });

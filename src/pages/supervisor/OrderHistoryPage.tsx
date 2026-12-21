@@ -12,6 +12,7 @@ import type { RestaurantReceiptSettings } from '../../api/restaurants';
 import { buildReceiptHtml, orderToReceiptData, printReceipt, buildKitchenTicketHtml, printKitchenTicket } from '../../utils/receipt';
 import { downloadCsv, buildOrdersCsv } from '../../utils/csv';
 import { revenueAmount } from '../../utils/payments';
+import { liveItems } from '../../utils/orderItems';
 
 // Type alias to handle both API and local Order types
 type Order = OrderType & {
@@ -197,11 +198,9 @@ export function OrderHistoryPage({ onBack, existingOrders, restaurantName = '', 
   };
 
   const handlePrintKOT = (order: Order) => {
-    const raw = Array.isArray(order.items)
-      ? order.items
-      : typeof order.items === 'string'
-        ? (() => { try { const p = JSON.parse(order.items as any); return Array.isArray(p) ? p : []; } catch { return []; } })()
-        : [];
+    // Kitchen ticket: food only (drinks go on the bar chit), no voided items.
+    const raw = liveItems(order, 'kitchen');
+    if (raw.length === 0) { alert('No kitchen items on this order.'); return; }
 
     const kotItems = raw.map((item: any) => ({
       quantity: item.quantity ?? 1,
