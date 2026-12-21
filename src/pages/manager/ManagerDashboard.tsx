@@ -5,6 +5,8 @@ import { AIInsightsChat } from '../../components/manager/AIInsightsChat';
 import { useInventoryData } from '../../hooks/useInventory';
 import { formatPrice } from '../../utils/currency';
 import { supabase } from '../../lib/supabase';
+import { fetchUnpaidTotals, fetchPaymentsConfirmedSince } from '../../api/orders';
+import { collectedAmount } from '../../utils/payments';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell, Legend } from 'recharts';
 
 interface PaymentNotification {
@@ -25,10 +27,6 @@ interface ManagerDashboardProps {
   todaysMgtConsumption?: number;
   ordersByHour: { hour: string; orders: number; revenue: number }[];
   statusBreakdown: { status: string; count: number }[];
-  pendingPaymentCount?: number;
-  pendingPaymentTotal?: number;
-  confirmedPaymentCount?: number;
-  confirmedPaymentTotal?: number;
   restaurantId?: string;
 }
 
@@ -40,9 +38,36 @@ const statusColors: Record<string, string> = {
   served: '#22c55e'
 };
 
-export function ManagerDashboard({ onNavigate, totalOrders, activeOrders, servedOrders, todaysRevenue, todaysMgtConsumption = 0, ordersByHour, statusBreakdown, pendingPaymentCount = 0, pendingPaymentTotal = 0, confirmedPaymentCount = 0, confirmedPaymentTotal = 0, restaurantId }: ManagerDashboardProps) {
+export function ManagerDashboard({ onNavigate, totalOrders, activeOrders, servedOrders, todaysRevenue, todaysMgtConsumption = 0, ordersByHour, statusBreakdown, restaurantId }: ManagerDashboardProps) {
   const { forecasts, forecastAlerts, isGeneratingForecasts, runForecasting, analytics, inventory } = useInventoryData();
   const [notifications, setNotifications] = useState<PaymentNotification[]>([]);
+
+  // Loaded straight from the database: the live order list only holds 48 h,
+  // which hid older unpaid bills and payments made late.
+  const [unpaid, setUnpaid] = useState({ count: 0, total: 0 });
+  const [collectedToday, setCollectedToday] = useState({ count: 0, total: 0 });
+  const loadPaymentCards = useCallback(async () => {
+    if (!restaurantId) return;
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    try {
+      const [u, paid] = await Promise.all([
+        fetchUnpaidTotals(restaurantId),
+        fetchPaymentsConfirmedSince(startOfToday.toISOString(), restaurantId),
+      ]);
+      setUnpaid(u);
+      const received = paid.filter((o) => o.status !== 'cancelled');
+      setCollectedToday({ count: received.length, total: received.reduce((s, o) => s + collectedAmount(o), 0) });
+    } catch (err) {
+      console.warn('[ManagerDashboard] Payment cards failed to load:', err);
+    }
+  }, [restaurantId]);
+
+  useEffect(() => {
+    loadPaymentCards();
+    const timer = setInterval(loadPaymentCards, 60_000);
+    return () => clearInterval(timer);
+  }, [loadPaymentCards]);
 
   const dismissNotification = useCallback((id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
@@ -67,6 +92,7 @@ export function ManagerDashboard({ onNavigate, totalOrders, activeOrders, served
               at: new Date(),
             };
             setNotifications((prev) => [notif, ...prev].slice(0, 5));
+            loadPaymentCards();
             // Auto-dismiss after 8 seconds
             setTimeout(() => dismissNotification(row.id), 8000);
           }
@@ -74,7 +100,7 @@ export function ManagerDashboard({ onNavigate, totalOrders, activeOrders, served
       )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [restaurantId, dismissNotification]);
+  }, [restaurantId, dismissNotification, loadPaymentCards]);
   const trackedInventoryCount = useMemo(
     () => new Set(inventory.map((item) => item.menuItemId).filter(Boolean)).size,
     [inventory]
@@ -137,7 +163,7 @@ export function ManagerDashboard({ onNavigate, totalOrders, activeOrders, served
           <div className="rounded-xl border border-emerald-500/30 p-3 bg-emerald-500/5">
             <div className="text-xs uppercase tracking-wide text-emerald-400">Revenue Today</div>
             <div className="mt-2 text-2xl font-semibold text-emerald-400">{formatPrice(todaysRevenue)}</div>
-            <div className="text-xs text-slate-300 mt-1">Confirmed payments only</div>
+            <div className="text-xs text-slate-300 mt-1">Paid orders placed today</div>
           </div>
           <div className="rounded-xl border border-purple-500/30 p-3 bg-purple-500/5">
             <div className="text-xs uppercase tracking-wide text-purple-300">Mgt Consumption Today</div>
@@ -154,8 +180,8 @@ export function ManagerDashboard({ onNavigate, totalOrders, activeOrders, served
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-xs uppercase tracking-wide text-amber-400">Pending Payments</div>
-              <div className="text-2xl font-bold text-amber-300 mt-0.5">{pendingPaymentCount} orders</div>
-              <div className="text-sm text-amber-200/70">{formatPrice(pendingPaymentTotal)} outstanding</div>
+              <div className="text-2xl font-bold text-amber-300 mt-0.5">{unpaid.count} orders</div>
+              <div className="text-sm text-amber-200/70">{formatPrice(unpaid.total)} outstanding, all unpaid orders</div>
             </div>
           </div>
           <div className="rounded-xl border border-emerald-500/30 p-4 bg-emerald-500/5 flex items-center gap-4">
@@ -163,9 +189,9 @@ export function ManagerDashboard({ onNavigate, totalOrders, activeOrders, served
               <CheckCircleIcon className="w-5 h-5 text-emerald-400" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-xs uppercase tracking-wide text-emerald-400">Confirmed Payments</div>
-              <div className="text-2xl font-bold text-emerald-300 mt-0.5">{confirmedPaymentCount} orders</div>
-              <div className="text-sm text-emerald-200/70">{formatPrice(confirmedPaymentTotal)} collected</div>
+              <div className="text-xs uppercase tracking-wide text-emerald-400">Collected Today</div>
+              <div className="text-2xl font-bold text-emerald-300 mt-0.5">{formatPrice(collectedToday.total)}</div>
+              <div className="text-sm text-emerald-200/70">{collectedToday.count} payments today · excludes credit and Mgt</div>
             </div>
           </div>
         </div>

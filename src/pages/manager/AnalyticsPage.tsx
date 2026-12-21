@@ -10,7 +10,7 @@ import { Card } from '../../components/ui/Card';
 import { formatPrice } from '../../utils/currency';
 import { SectionConfigModal } from '../../components/manager/SectionConfigModal';
 import type { SectionGroup } from '../../components/manager/SectionConfigModal';
-import { mgtAmount, revenueAmount } from '../../utils/payments';
+import { isPaidSale, itemGross, itemRevenueScale, mgtAmount, revenueAmount } from '../../utils/payments';
 
 // ─── Section defaults (first-time seed) ──────────────────────────────────────
 
@@ -134,10 +134,9 @@ export function AnalyticsPage() {
       try {
         let data: any[];
         if (filterMode === 'custom' && customStart && customEnd) {
-          data = await fetchOrdersByDateRange(
-            customStart + 'T00:00:00.000Z',
-            customEnd + 'T23:59:59.999Z',
-          );
+          // Local day boundaries: "T00:00Z" missed the first hours of the day in Kigali.
+          const { start, end } = getPeriodWindow(filterMode, customStart, customEnd);
+          data = await fetchOrdersByDateRange(start.toISOString(), end.toISOString());
         } else {
           // Load the whole period (fetchOrders only returns the last 48 h), plus
           // 60 days before it so new-vs-returning customers can be detected.
@@ -164,8 +163,8 @@ export function AnalyticsPage() {
     return Number.isNaN(d.getTime()) ? null : d;
   };
 
-  const isConfirmed = (order: any) =>
-    order.payment_status === 'confirmed' || order.paymentStatus === 'confirmed';
+  // A sale: payment confirmed and not cancelled afterwards (counts on the order day).
+  const isConfirmed = isPaidSale;
 
   const normalizeItems = (raw: any): any[] => {
     if (Array.isArray(raw)) return raw;
@@ -208,12 +207,15 @@ export function AnalyticsPage() {
     let confirmedRevenue = 0;
     let unconfirmedRevenue = 0;
     let orderCount = 0;
+    let paidCount = 0;
     let mgtConsumption = 0;
     const periodCustomers = new Set<string>();
 
     filteredOrders.forEach((o) => {
+      if (o.status === 'cancelled') return; // cancelled orders aren't sales or orders
       orderCount += 1;
       if (isConfirmed(o)) {
+        paidCount += 1;
         confirmedRevenue += revenueAmount(o); // Mgt consumption isn't revenue
         mgtConsumption += mgtAmount(o);
       } else if (o.status !== 'cancelled') {
@@ -232,7 +234,8 @@ export function AnalyticsPage() {
       unconfirmedRevenue,
       totalRevenue: confirmedRevenue + unconfirmedRevenue,
       orders: orderCount,
-      avgOrderValue: orderCount > 0 ? confirmedRevenue / orderCount : 0,
+      // Paid revenue over paid orders (unpaid orders used to drag this down)
+      avgOrderValue: paidCount > 0 ? confirmedRevenue / paidCount : 0,
       newCustomers,
       mgtConsumption,
     };
@@ -242,13 +245,13 @@ export function AnalyticsPage() {
 
   const periodRevenue = useMemo(() => {
     if (filterMode === 'today') {
-      // Hourly buckets 6 am → 11 pm
-      return Array.from({ length: 18 }, (_, i) => {
-        const hour = i + 6;
+      // Hourly buckets for the whole day (late-night orders used to be dropped)
+      return Array.from({ length: 24 }, (_, i) => {
+        const hour = i;
         let revenue = 0, cnt = 0;
         filteredOrders.forEach((o) => {
           const d = parseOrderDate(o);
-          if (!d || d.getHours() !== hour) return;
+          if (!d || d.getHours() !== hour || o.status === 'cancelled') return;
           cnt++;
           if (isConfirmed(o)) revenue += revenueAmount(o);
         });
@@ -269,7 +272,7 @@ export function AnalyticsPage() {
         return {
           label: day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
           revenue: bucket.filter(isConfirmed).reduce((s, o) => s + revenueAmount(o), 0),
-          orders: bucket.length,
+          orders: bucket.filter((o) => o.status !== 'cancelled').length,
         };
       });
     }
@@ -299,7 +302,7 @@ export function AnalyticsPage() {
       rows.push({
         label,
         revenue: bucket.filter(isConfirmed).reduce((sum, o) => sum + revenueAmount(o), 0),
-        orders: bucket.length,
+        orders: bucket.filter((o) => o.status !== 'cancelled').length,
       });
 
       cursor.setDate(cursor.getDate() + step);
@@ -314,10 +317,12 @@ export function AnalyticsPage() {
     let total = 0;
     filteredOrders.forEach((o) => {
       if (!isConfirmed(o)) return;
+      const scale = itemRevenueScale(o); // discounts and Mgt make items earn less than list price
       normalizeItems(o.items).forEach((item: any) => {
+        if (item.status === 'cancelled') return;
         const mid = item.menuItemId ?? item.menu_item_id;
         const cat = menuById[mid]?.category ?? item.category ?? item.menuItem?.category ?? 'other';
-        const rev = Number(item.totalPrice ?? item.total_price ?? ((item.unitPrice ?? item.unit_price ?? 0) * (item.quantity ?? 1))) || 0;
+        const rev = itemGross(item) * scale;
         const existing = map.get(cat) ?? { category: cat, revenue: 0, orders: 0 };
         existing.revenue += rev;
         existing.orders += Number(item.quantity ?? 1);
@@ -348,6 +353,8 @@ export function AnalyticsPage() {
       cheque: 'Cheque', check: 'Cheque', '03': 'Cheque',
       'mobile money': 'MoMo', momo: 'MoMo', '04': 'MoMo',
       other: 'Other', '99': 'Other',
+      credit: 'Credit', '05': 'Credit',
+      mgt: 'Mgt', '06': 'Mgt',
       'bank transfer': 'Bank Transfer', bank_transfer: 'Bank Transfer',
     };
     const breakdown = parseBreakdown(o.payment_breakdown ?? o.paymentBreakdown);
@@ -363,14 +370,15 @@ export function AnalyticsPage() {
 
   const availablePaymentMethods = useMemo(() => {
     const methods = new Set<string>();
-    filteredOrders.forEach((o) => { methods.add(resolvePaymentMethod(o)); });
+    filteredOrders.filter(isConfirmed).forEach((o) => { methods.add(resolvePaymentMethod(o)); });
     return Array.from(methods).sort();
   }, [filteredOrders]);
 
   const itemFilteredOrders = useMemo(
+    // Item sales come from paid orders only (unpaid and cancelled ones used to inflate them)
     () => itemPaymentFilter === 'all'
-      ? filteredOrders
-      : filteredOrders.filter((o) => resolvePaymentMethod(o) === itemPaymentFilter),
+      ? filteredOrders.filter(isConfirmed)
+      : filteredOrders.filter((o) => isConfirmed(o) && resolvePaymentMethod(o) === itemPaymentFilter),
     [filteredOrders, itemPaymentFilter],
   );
 
@@ -378,13 +386,14 @@ export function AnalyticsPage() {
     const stats = new Map<string, { name: string; revenue: number; qty: number; orders: number }>();
     itemFilteredOrders.forEach((o) => {
       const seenKeys = new Set<string>();
+      const scale = itemRevenueScale(o);
       normalizeItems(o.items).forEach((item: any) => {
+        if (item.status === 'cancelled') return;
         const mid = item.menuItemId ?? item.menu_item_id ?? '';
         const key = mid || (item.menuItemName ?? item.menu_item_name ?? 'unknown');
         const name = menuById[mid]?.name ?? item.menuItemName ?? item.menu_item_name ?? key;
         const qty = Number(item.quantity ?? 1) || 1;
-        const up = Number(item.unitPrice ?? item.unit_price ?? menuById[mid]?.price ?? 0);
-        const rev = Number(item.totalPrice ?? item.total_price ?? up * qty) || 0;
+        const rev = itemGross(item) * scale;
         const s = stats.get(key) ?? { name, revenue: 0, qty: 0, orders: 0 };
         s.revenue += rev; s.qty += qty;
         if (!seenKeys.has(key)) { s.orders += 1; seenKeys.add(key); }
@@ -511,13 +520,16 @@ export function AnalyticsPage() {
     filteredOrders.forEach((o) => {
       if (!isConfirmed(o)) return;
       const d = parseOrderDate(o); if (!d) return;
-      const dateKey = d.toISOString().slice(0, 10);
+      // Local calendar day (toISOString used UTC, moving late-night sales to the day before)
+      const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const scale = itemRevenueScale(o);
       const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
       if (!dayMap.has(dateKey)) dayMap.set(dateKey, { date: dateKey, label, total: 0 });
       const day = dayMap.get(dateKey)!;
       normalizeItems(o.items).forEach((item: any) => {
+        if (item.status === 'cancelled') return;
         const section = resolveSection(item);
-        const rev = Number(item.totalPrice ?? item.total_price ?? ((item.unitPrice ?? item.unit_price ?? 0) * (item.quantity ?? 1))) || 0;
+        const rev = itemGross(item) * scale;
         day[section] = ((day[section] as number) ?? 0) + rev;
         day.total += rev;
       });

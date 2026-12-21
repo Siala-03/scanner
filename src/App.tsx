@@ -75,7 +75,7 @@ import { SupplierUser, getSupplierMe, clearSupplierToken } from './api/supplier'
 import { fetchRestaurantPublic, fetchReceiptSettings, type OutletType } from './api/restaurants';
 import type { RestaurantReceiptSettings } from './api/restaurants';
 import { usePullToRefresh } from './hooks/usePullToRefresh';
-import { mgtAmount, revenueAmount } from './utils/payments';
+import { isPaidSale, mgtAmount, revenueAmount } from './utils/payments';
 
 // ── Lazy-loaded pages — each role only downloads its own bundle ───────────────
 const CustomerApp              = lazyWithReload(() => import('./pages/customer/CustomerApp').then(m => ({ default: m.CustomerApp })));
@@ -359,30 +359,18 @@ export function App() {
   const managerActiveOrders = orders.filter((order) => ['pending', 'verified', 'preparing', 'ready'].includes(order.status)).length;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const managerTotalOrders = orders.filter((order) => isSameDay(order.createdAt, today)).length;
+  // Sales count on the day they were ordered; cancelled orders never count.
+  const placedToday = orders.filter((order) => order.status !== 'cancelled' && isSameDay(order.createdAt, today));
+  const managerTotalOrders = placedToday.length;
   const managerServedOrders = orders.filter(
     (order) =>
       order.status === 'served' &&
       (isSameDay(order.servedAt, today) || isSameDay(order.updatedAt, today) || isSameDay(order.createdAt, today))
   ).length;
 
-  // Revenue only counts orders with confirmed payment
-  const managerTodaysRevenue = orders
-    .filter(
-      (order) =>
-        isPaymentConfirmed(order) &&
-        (isSameDay((order as any).paymentConfirmedAt ?? (order as any).payment_confirmed_at ?? order.updatedAt, today) ||
-         isSameDay(order.createdAt, today))
-    )
-    .reduce((sum, order) => sum + revenueAmount(order), 0); // Mgt consumption isn't revenue
-  const managerTodaysMgt = orders
-    .filter(
-      (order) =>
-        isPaymentConfirmed(order) &&
-        (isSameDay((order as any).paymentConfirmedAt ?? (order as any).payment_confirmed_at ?? order.updatedAt, today) ||
-         isSameDay(order.createdAt, today))
-    )
-    .reduce((sum, order) => sum + mgtAmount(order), 0);
+  // Revenue: paid orders placed today (Mgt consumption isn't revenue)
+  const managerTodaysRevenue = placedToday.filter(isPaidSale).reduce((sum, order) => sum + revenueAmount(order), 0);
+  const managerTodaysMgt = placedToday.filter(isPaidSale).reduce((sum, order) => sum + mgtAmount(order), 0);
 
   // Payment pending / confirmed counts (all time, for dashboard cards)
   const pendingPaymentOrders = orders.filter(
@@ -414,8 +402,8 @@ export function App() {
       orders: ordersInHour.length,
       // Only payment-confirmed orders count as realised revenue
       revenue: ordersInHour
-        .filter(isPaymentConfirmed)
-        .reduce((sum, order) => sum + (typeof order.total === 'number' ? order.total : 0), 0),
+        .filter(isPaidSale)
+        .reduce((sum, order) => sum + revenueAmount(order), 0),
     };
   });
 
@@ -1196,10 +1184,6 @@ export function App() {
                 todaysMgtConsumption={managerTodaysMgt}
                 ordersByHour={ordersByHour}
                 statusBreakdown={statusBreakdown}
-                pendingPaymentCount={pendingPaymentOrders.length}
-                pendingPaymentTotal={pendingPaymentTotal}
-                confirmedPaymentCount={confirmedPaymentOrders.length}
-                confirmedPaymentTotal={confirmedPaymentTotal}
                 restaurantId={currentRestaurantId ?? undefined}
               />
             }

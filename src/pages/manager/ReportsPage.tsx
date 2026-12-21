@@ -8,7 +8,7 @@ import {
   ShoppingCartIcon, DollarSignIcon, UsersIcon, CreditCardIcon,
   XCircleIcon, ReceiptIcon, FileTextIcon, ChevronDownIcon, BriefcaseIcon, TagIcon,
 } from 'lucide-react';
-import { mgtAmount, revenueAmount, revenueShare } from '../../utils/payments';
+import { isPaidSale, itemGross, itemRevenueScale, mgtAmount, revenueAmount } from '../../utils/payments';
 import { fetchOrdersByDateRange } from '../../api/orders';
 import { fetchExpenses, fetchExpenseCategories } from '../../api/expenses';
 import { fetchWaiters } from '../../api/staff';
@@ -90,10 +90,9 @@ function parseOrderDate(order: any): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-function isConfirmed(order: any) {
-  return order.payment_status === 'confirmed' || order.paymentStatus === 'confirmed'
-    || order.status === 'served';
-}
+// A sale: payment confirmed and not cancelled since. Counting every *served*
+// order here used to put unpaid bills into revenue.
+const isConfirmed = isPaidSale;
 
 function normalizeItems(raw: any): any[] {
   if (Array.isArray(raw)) return raw;
@@ -268,10 +267,12 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
 
   const metrics = useMemo(() => {
     // Management consumption (Mgt payments) is not revenue; it's reported on its own.
-    let confirmedRevenue = 0, unconfirmedRevenue = 0, orderCount = 0, mgtConsumption = 0, discounts = 0;
+    let confirmedRevenue = 0, unconfirmedRevenue = 0, orderCount = 0, paidCount = 0, mgtConsumption = 0, discounts = 0;
     filteredOrders.forEach((o) => {
+      if (o.status === 'cancelled') return; // not an order or a sale
       orderCount++;
       if (isConfirmed(o)) {
+        paidCount++;
         confirmedRevenue += revenueAmount(o);
         mgtConsumption += mgtAmount(o);
         discounts += Number((o as any).manual_discount ?? 0) || 0; // manager-approved, already off the total
@@ -285,7 +286,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
       unconfirmedRevenue,
       totalRevenue: confirmedRevenue + unconfirmedRevenue,
       orders: orderCount,
-      avgOrderValue: orderCount > 0 ? confirmedRevenue / orderCount : 0,
+      avgOrderValue: paidCount > 0 ? confirmedRevenue / paidCount : 0,
       expenses: totalExpenses,
       mgtConsumption,
       discounts,
@@ -293,17 +294,18 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
   }, [filteredOrders, expenses]);
 
   const priorMetrics = useMemo(() => {
-    let confirmedRevenue = 0, unconfirmedRevenue = 0, orderCount = 0;
+    let confirmedRevenue = 0, unconfirmedRevenue = 0, orderCount = 0, paidCount = 0;
     filteredPriorOrders.forEach((o) => {
+      if (o.status === 'cancelled') return;
       orderCount++;
-      if (isConfirmed(o)) { confirmedRevenue += revenueAmount(o); }
+      if (isConfirmed(o)) { paidCount++; confirmedRevenue += revenueAmount(o); }
       else if (o.status !== 'cancelled') { unconfirmedRevenue += o.total ?? 0; }
     });
     return {
       revenue: confirmedRevenue,
       totalRevenue: confirmedRevenue + unconfirmedRevenue,
       orders: orderCount,
-      avgOrderValue: orderCount > 0 ? confirmedRevenue / orderCount : 0,
+      avgOrderValue: paidCount > 0 ? confirmedRevenue / paidCount : 0,
     };
   }, [filteredPriorOrders]);
 
@@ -311,8 +313,9 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
 
   const periodRevenue = useMemo(() => {
     if (filterMode === 'today') {
-      return Array.from({ length: 18 }, (_, i) => {
-        const hour = i + 6;
+      // Whole day: late-night orders used to fall outside the chart
+      return Array.from({ length: 24 }, (_, i) => {
+        const hour = i;
         let revenue = 0, cnt = 0;
         filteredOrders.forEach((o) => { const d = parseOrderDate(o); if (!d || d.getHours() !== hour) return; cnt++; if (isConfirmed(o)) revenue += revenueAmount(o); });
         return { label: `${hour}:00`, revenue, orders: cnt };
@@ -324,7 +327,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
         const s = new Date(day); s.setHours(0, 0, 0, 0);
         const e = new Date(day); e.setHours(23, 59, 59, 999);
         const bucket = filteredOrders.filter((o) => { const d = parseOrderDate(o); return d ? d >= s && d <= e : false; });
-        return { label: day.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' }), revenue: bucket.filter(isConfirmed).reduce((sum, o) => sum + revenueAmount(o), 0), orders: bucket.length };
+        return { label: day.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' }), revenue: bucket.filter(isConfirmed).reduce((sum, o) => sum + revenueAmount(o), 0), orders: bucket.filter((o) => o.status !== 'cancelled').length };
       });
     }
     const rangeDays = Math.ceil((periodWindow.end.getTime() - periodWindow.start.getTime()) / 86_400_000);
@@ -336,7 +339,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
       const e = new Date(cursor); e.setDate(e.getDate() + step - 1); e.setHours(23, 59, 59, 999);
       if (e > periodWindow.end) e.setTime(periodWindow.end.getTime());
       const bucket = filteredOrders.filter((o) => { const d = parseOrderDate(o); return d ? d >= s && d <= e : false; });
-      rows.push({ label: s.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), revenue: bucket.filter(isConfirmed).reduce((sum, o) => sum + revenueAmount(o), 0), orders: bucket.length });
+      rows.push({ label: s.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), revenue: bucket.filter(isConfirmed).reduce((sum, o) => sum + revenueAmount(o), 0), orders: bucket.filter((o) => o.status !== 'cancelled').length });
       cursor.setDate(cursor.getDate() + step);
     }
     return rows;
@@ -349,11 +352,12 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
     let total = 0;
     filteredOrders.forEach((o) => {
       if (!isConfirmed(o)) return;
-      const share = revenueShare(o);
+      const share = itemRevenueScale(o); // after discounts and Mgt
       normalizeItems(o.items).forEach((item: any) => {
+        if (item.status === 'cancelled') return;
         const mid = item.menuItemId ?? item.menu_item_id;
         const cat = menuById[mid]?.category ?? item.category ?? item.menuItem?.category ?? 'other';
-        const rev = (Number(item.totalPrice ?? item.total_price ?? ((item.unitPrice ?? item.unit_price ?? 0) * (item.quantity ?? 1))) || 0) * share;
+        const rev = itemGross(item) * share;
         const existing = map.get(cat) ?? { category: cat, revenue: 0, qty: 0 };
         existing.revenue += rev; existing.qty += Number(item.quantity ?? 1);
         map.set(cat, existing); total += rev;
@@ -368,15 +372,15 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
     const stats = new Map<string, { name: string; revenue: number; qty: number; orders: number }>();
     filteredOrders.forEach((o) => {
       if (!isConfirmed(o)) return;
-      const share = revenueShare(o);
+      const share = itemRevenueScale(o); // after discounts and Mgt
       const seenKeys = new Set<string>();
       normalizeItems(o.items).forEach((item: any) => {
+        if (item.status === 'cancelled') return;
         const mid = item.menuItemId ?? item.menu_item_id ?? '';
         const key = mid || (item.menuItemName ?? item.menu_item_name ?? 'unknown');
         const name = menuById[mid]?.name ?? item.menuItemName ?? item.menu_item_name ?? key;
         const qty = Number(item.quantity ?? 1) || 1;
-        const up = Number(item.unitPrice ?? item.unit_price ?? menuById[mid]?.price ?? 0);
-        const rev = (Number(item.totalPrice ?? item.total_price ?? up * qty) || 0) * share;
+        const rev = itemGross(item) * share;
         const s = stats.get(key) ?? { name, revenue: 0, qty: 0, orders: 0 };
         s.revenue += rev; s.qty += qty;
         if (!seenKeys.has(key)) { s.orders += 1; seenKeys.add(key); }
@@ -394,7 +398,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
     waiters.forEach(w => { (w.assignedTables || []).forEach((t: number) => tableToWaiter.set(t, w.id)); });
     const map = new Map<string, { name: string; ordersServed: number; revenue: number }>();
     filteredOrders.forEach((order) => {
-      if (order.status !== 'served') return;
+      if (order.status !== 'served' || !isConfirmed(order)) return;
       const o = order as any;
       const waiterId =
         (order.assignedWaiterId && waiterIds.has(order.assignedWaiterId) ? order.assignedWaiterId : null) ??
@@ -404,7 +408,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
       if (!waiterId) return;
       const waiter = waiters.find(w => w.id === waiterId);
       const cur = map.get(waiterId) ?? { name: waiter?.name || 'Unknown', ordersServed: 0, revenue: 0 };
-      cur.ordersServed++; cur.revenue += order.total ?? 0;
+      cur.ordersServed++; cur.revenue += revenueAmount(order);
       map.set(waiterId, cur);
     });
     return Array.from(map.values()).map(s => ({ ...s, avgOrderValue: s.ordersServed > 0 ? s.revenue / s.ordersServed : 0 })).sort((a, b) => b.revenue - a.revenue);
@@ -481,9 +485,11 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
 
     filteredOrders.forEach((o) => {
       if (!isConfirmed(o)) return;
+      const scale = itemRevenueScale(o);
       normalizeItems(o.items).forEach((item: any) => {
+        if (item.status === 'cancelled') return;
         const section = resolveSection(item);
-        const rev = Number(item.totalPrice ?? item.total_price ?? ((item.unitPrice ?? item.unit_price ?? 0) * (item.quantity ?? 1))) || 0;
+        const rev = itemGross(item) * scale;
         const existing = map.get(section) ?? { name: section, revenue: 0, orders: 0, color: '' };
         existing.revenue += rev;
         if (!orderSections.has(o.id)) orderSections.set(o.id, new Set());
