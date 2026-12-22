@@ -67,3 +67,28 @@ public anon key, and Row Level Security allows that for every restaurant.
 Fixing it means sending the session token to the database too and scoping
 each table's policies to the token's `restaurant_id`. This is a separate,
 larger change.
+
+## What went wrong on 22 Dec 2026, and the checks that must pass first
+
+This branch was rolled out once and rolled back the same day. Before
+merging it into `main` again:
+
+1. **Signing secret.** The project has no `SUPABASE_JWT_SECRET` (it uses
+   the new API keys, and `SUPABASE_` names cannot be set). Use
+   `STAFF_JWT_SECRET` (already set on Supabase). Render needs the same
+   value *before* the backend deploys.
+2. **Supabase gateway.** Functions are deployed with `--no-verify-jwt`.
+   Keep it that way: the gateway only accepts the project's own keys in
+   `Authorization`, so a staff token there is rejected with 401 before
+   the function runs. The app sends the staff token as `x-staff-token`.
+3. **PINs.** Copy `settings.staff_pins` into `staff_pins` (the INSERT at
+   the top of 087) *before* the new app goes live, or the waiter terminal
+   sees no PINs and lets anyone in.
+4. **Old app versions keep running** on tablets for hours. Deploy the
+   Edge Functions with `STAFF_AUTH_ALLOW_LEGACY=true` first, so both old
+   and new app versions work, and leave it on until every device has
+   the new version.
+5. **Test on a Vercel preview first.** Open the branch's preview URL,
+   log in as a waiter and a manager, take an order, split a bill, enter
+   a PIN, open forecasting and EBM. Only then merge into `main`, outside
+   service hours.
