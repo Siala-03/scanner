@@ -9,6 +9,9 @@ interface OrdersHistoryTableProps {
   orders: any[];
   onSelectOrder: (order: any) => void;
   onExport?: () => void;
+  selectionMode?: boolean;
+  visibleOrderIds?: string[];
+  onToggleVisible?: (order: any) => void;
 }
 
 type SortField = 'id' | 'tableNumber' | 'total' | 'createdAt' | 'status';
@@ -32,7 +35,7 @@ const PAYMENT_BADGE: Record<PaymentState, { label: string; className: string }> 
   split: { label: 'Split', className: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
 };
 
-export function OrdersHistoryTable({ orders, onSelectOrder, onExport }: OrdersHistoryTableProps) {
+export function OrdersHistoryTable({ orders, onSelectOrder, onExport, selectionMode = false, visibleOrderIds = [], onToggleVisible }: OrdersHistoryTableProps) {
   const [sortConfig, setSortConfig] = useState<{ field: SortField; direction: SortDirection }>({
     field: 'createdAt',
     direction: 'desc'
@@ -314,6 +317,11 @@ export function OrdersHistoryTable({ orders, onSelectOrder, onExport }: OrdersHi
         <table className="w-full">
           <thead className="bg-slate-800/50 border-b border-slate-700">
             <tr>
+              {selectionMode && (
+                <th className="w-12 px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">
+                  Show
+                </th>
+              )}
               <HeaderCell field="id">Order #</HeaderCell>
               <HeaderCell field="tableNumber">Table</HeaderCell>
               <th className="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">
@@ -336,7 +344,7 @@ export function OrdersHistoryTable({ orders, onSelectOrder, onExport }: OrdersHi
           <tbody className="divide-y divide-slate-700/50">
             {sortedOrders.length === 0 ? (
               <tr>
-                <td colSpan={9} className="px-4 py-12 text-center text-slate-400">
+                <td colSpan={selectionMode ? 10 : 9} className="px-4 py-12 text-center text-slate-400">
                   <FilterIcon className="w-12 h-12 mx-auto mb-3 opacity-50" />
                   <p>No orders found matching your filters</p>
                 </td>
@@ -362,6 +370,18 @@ export function OrdersHistoryTable({ orders, onSelectOrder, onExport }: OrdersHi
                     onClick={() => onSelectOrder(order)}
                     className="hover:bg-slate-700/30 cursor-pointer transition-all duration-200"
                   >
+                    {selectionMode && (
+                      <td className="w-12 px-4 py-3">
+                        <input
+                          type="checkbox"
+                          checked={visibleOrderIds.includes(order.id)}
+                          onChange={() => onToggleVisible?.(order)}
+                          onClick={(event) => event.stopPropagation()}
+                          className="h-4 w-4 rounded border-slate-600 bg-slate-800 text-amber-500 focus:ring-amber-500"
+                          aria-label={`Show order ${order.orderNumber || order.id}`}
+                        />
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-sm font-bold text-white">
                       #{(order as any).orderNumber || order.id.slice(0, 8)}
                     </td>

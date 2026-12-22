@@ -1231,6 +1231,8 @@ export function App() {
                 existingOrders={orders}
                 restaurantName={restaurantName}
                 receiptSettings={receiptSettings}
+                restaurantId={currentRestaurantId || undefined}
+                allowVisibilitySelection
               />
             )}
             {managerPage === 'settings' && currentRestaurantId && (

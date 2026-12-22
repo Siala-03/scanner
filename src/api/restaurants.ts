@@ -35,6 +35,58 @@ export interface RestaurantReceiptSettings {
   barChitEnabled?: boolean; // when false, hides Bar Chit button on waiter terminal
 }
 
+export interface DailyTransactionVisibilitySettings {
+  enabled: boolean;
+  limit: number;
+  visibleOrderIds: string[];
+}
+
+export async function fetchDailyTransactionVisibility(
+  restaurantId: string,
+): Promise<DailyTransactionVisibilitySettings> {
+  const { data, error } = await supabase
+    .from('restaurants')
+    .select('settings')
+    .eq('id', restaurantId)
+    .single();
+  if (error) return { enabled: false, limit: 10, visibleOrderIds: [] };
+
+  const settings = data?.settings as Record<string, unknown> | undefined;
+  const raw = settings?.daily_transaction_visibility as Record<string, unknown> | undefined;
+  return {
+    enabled: raw?.enabled === true,
+    limit: 10,
+    visibleOrderIds: Array.isArray(raw?.visibleOrderIds)
+      ? (raw!.visibleOrderIds as unknown[]).filter((id): id is string => typeof id === 'string')
+      : [],
+  };
+}
+
+export async function saveDailyTransactionVisibility(
+  restaurantId: string,
+  visibility: DailyTransactionVisibilitySettings,
+): Promise<void> {
+  const { data: current } = await supabase
+    .from('restaurants')
+    .select('settings')
+    .eq('id', restaurantId)
+    .single();
+  const existing = ((current as any)?.settings as Record<string, unknown> | undefined) || {};
+  const merged = {
+    ...existing,
+    daily_transaction_visibility: {
+      enabled: visibility.enabled,
+      limit: 10,
+      visibleOrderIds: visibility.visibleOrderIds,
+    },
+  };
+  const { error } = await supabase
+    .from('restaurants')
+    .update({ settings: merged })
+    .eq('id', restaurantId);
+  if (error) throw error;
+}
+
 export async function fetchRestaurants(): Promise<Restaurant[]> {
   try {
     const rows = await callEdgeFn('restaurants');

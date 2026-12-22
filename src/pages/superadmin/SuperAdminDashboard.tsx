@@ -5,7 +5,7 @@ import { Card } from '../../components/ui/Card';
 import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { changePassword } from '../../api/auth';
-import { fetchRestaurants, createRestaurant, updateRestaurant, deleteRestaurant, setRestaurantActive, fetchReceiptSettings, saveReceiptSettings, type Restaurant, type OutletType } from '../../api/restaurants';
+import { fetchRestaurants, createRestaurant, updateRestaurant, deleteRestaurant, setRestaurantActive, fetchReceiptSettings, saveReceiptSettings, fetchDailyTransactionVisibility, saveDailyTransactionVisibility, type Restaurant, type OutletType } from '../../api/restaurants';
 import { fetchTablesForRestaurant, deleteTable } from '../../api/tables';
 
 interface Table {
@@ -55,6 +55,7 @@ export function SuperAdminDashboard({ onNavigate }: SuperAdminDashboardProps) {
   });
   const [printerWidth, setPrinterWidth] = useState<'58mm' | '80mm'>('80mm');
   const [savingPrinterId, setSavingPrinterId] = useState<string | null>(null);
+  const [savingVisibilityId, setSavingVisibilityId] = useState<string | null>(null);
 
   useEffect(() => {
     loadRestaurants();
@@ -256,6 +257,36 @@ export function SuperAdminDashboard({ onNavigate }: SuperAdminDashboardProps) {
     }
   }, []);
 
+  const handleToggleDailyTransactions = useCallback(async (restaurant: Restaurant) => {
+    setSavingVisibilityId(restaurant.id);
+    try {
+      const current = await fetchDailyTransactionVisibility(restaurant.id);
+      await saveDailyTransactionVisibility(restaurant.id, {
+        ...current,
+        enabled: !current.enabled,
+      });
+      setRestaurants((prev) => prev.map((r) => {
+        if (r.id !== restaurant.id) return r;
+        const existing = (r.settings as Record<string, unknown> | undefined) || {};
+        return {
+          ...r,
+          settings: {
+            ...existing,
+            daily_transaction_visibility: {
+              enabled: !current.enabled,
+              limit: 10,
+              visibleOrderIds: current.visibleOrderIds,
+            },
+          },
+        };
+      }));
+    } catch {
+      alert('Failed to update daily transaction visibility.');
+    } finally {
+      setSavingVisibilityId(null);
+    }
+  }, []);
+
   const resetForm = () => {
     setFormData({
       name:            '',
@@ -368,6 +399,7 @@ export function SuperAdminDashboard({ onNavigate }: SuperAdminDashboardProps) {
                     <th className="px-4 py-3 text-left text-sm font-semibold">Phone</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold">Address</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold">Printer</th>
+                    <th className="px-4 py-3 text-left text-sm font-semibold">Daily Transactions</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold">Actions</th>
                   </tr>
                 </thead>
@@ -422,6 +454,26 @@ export function SuperAdminDashboard({ onNavigate }: SuperAdminDashboardProps) {
                                 </button>
                               ))}
                             </div>
+                          );
+                        })()}
+                      </td>
+                      <td className="px-4 py-3">
+                        {(() => {
+                          const enabled = (restaurant.settings as any)?.daily_transaction_visibility?.enabled === true;
+                          return (
+                            <button
+                              disabled={savingVisibilityId === restaurant.id}
+                              onClick={() => handleToggleDailyTransactions(restaurant)}
+                              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
+                                enabled ? 'bg-amber-500' : 'bg-slate-600'
+                              }`}
+                              title={enabled ? 'Disable manager transaction visibility' : 'Enable manager transaction visibility'}
+                              aria-label={enabled ? 'Disable daily transaction limit' : 'Enable daily transaction limit'}
+                            >
+                              <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                                enabled ? 'translate-x-6' : 'translate-x-1'
+                              }`} />
+                            </button>
                           );
                         })()}
                       </td>

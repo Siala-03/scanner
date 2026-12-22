@@ -9,6 +9,7 @@ import { fetchOrdersByDateRange, cancelOrder, fetchCancellationRequestByOrderId,
 import type { CancellationDetails } from '../../components/waiter/OrderDetailModal';
 import { VoidReasonModal } from '../../components/shared/VoidReasonModal';
 import type { RestaurantReceiptSettings } from '../../api/restaurants';
+import { fetchDailyTransactionVisibility, saveDailyTransactionVisibility } from '../../api/restaurants';
 import { buildReceiptHtml, orderToReceiptData, printReceipt, buildKitchenTicketHtml, printKitchenTicket, buildSplitRecordHtml } from '../../utils/receipt';
 import { fetchSplitFamily } from '../../api/splitBills';
 import { downloadCsv, buildOrdersCsv } from '../../utils/csv';
@@ -29,6 +30,8 @@ interface OrderHistoryPageProps {
   existingOrders?: Order[];
   restaurantName?: string;
   receiptSettings?: RestaurantReceiptSettings;
+  restaurantId?: string;
+  allowVisibilitySelection?: boolean;
 }
 
 // How far back Order History loads. Older orders stay in Reports.
@@ -44,7 +47,7 @@ function mergeLiveOrders(history: Order[], live?: Order[]): Order[] {
   );
 }
 
-export function OrderHistoryPage({ onBack, existingOrders, restaurantName = '', receiptSettings = {} }: OrderHistoryPageProps) {
+export function OrderHistoryPage({ onBack, existingOrders, restaurantName = '', receiptSettings = {}, restaurantId, allowVisibilitySelection = false }: OrderHistoryPageProps) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -54,6 +57,10 @@ export function OrderHistoryPage({ onBack, existingOrders, restaurantName = '', 
   const [exactTotalCount, setExactTotalCount] = useState<number | null>(null);
   const [voidTargetId, setVoidTargetId] = useState<string | null>(null);
   const [isVoiding, setIsVoiding] = useState(false);
+  const [visibilityEnabled, setVisibilityEnabled] = useState(false);
+  const [visibleOrderIds, setVisibleOrderIds] = useState<string[]>([]);
+  const [managingVisibility, setManagingVisibility] = useState(false);
+  const [savingVisibility, setSavingVisibility] = useState(false);
 
   // Normalize orders from Supabase snake_case to camelCase
   const convertOrders = (orders: any[]): Order[] => {
@@ -108,6 +115,97 @@ export function OrderHistoryPage({ onBack, existingOrders, restaurantName = '', 
       setOrders((prev) => mergeLiveOrders(prev, existingOrders));
     }
   }, [existingOrders]);
+
+  useEffect(() => {
+    if (!allowVisibilitySelection || !restaurantId) {
+      setVisibilityEnabled(false);
+      setVisibleOrderIds([]);
+      return;
+    }
+    fetchDailyTransactionVisibility(restaurantId)
+      .then((settings) => {
+        setVisibilityEnabled(settings.enabled);
+        setVisibleOrderIds(settings.visibleOrderIds);
+      })
+      .catch(() => {
+        setVisibilityEnabled(false);
+        setVisibleOrderIds([]);
+      });
+  }, [allowVisibilitySelection, restaurantId]);
+
+  const defaultVisibleIdSet = useMemo(() => {
+    if (!visibilityEnabled) return null;
+    const byDay = new Map<string, Order[]>();
+    orders.forEach((order) => {
+      const date = new Date(order.createdAt as any);
+      if (Number.isNaN(date.getTime())) return;
+      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+      const list = byDay.get(key) || [];
+      list.push(order);
+      byDay.set(key, list);
+    });
+    const ids = new Set<string>();
+    byDay.forEach((list) => {
+      list
+        .sort((a, b) => new Date(b.createdAt as any).getTime() - new Date(a.createdAt as any).getTime())
+        .slice(0, 10)
+        .forEach((order) => ids.add(order.id));
+    });
+    return ids;
+  }, [orders, visibilityEnabled]);
+
+  const displayedOrders = useMemo(() => {
+    if (!allowVisibilitySelection || !visibilityEnabled || managingVisibility) return orders;
+    if (visibleOrderIds.length === 0) {
+      return orders.filter((order) => defaultVisibleIdSet?.has(order.id));
+    }
+    const allowed = new Set(visibleOrderIds);
+    return orders.filter((order) => allowed.has(order.id));
+  }, [allowVisibilitySelection, visibilityEnabled, managingVisibility, orders, visibleOrderIds, defaultVisibleIdSet]);
+
+  const handleToggleVisible = (order: Order) => {
+    setVisibleOrderIds((current) => {
+      const base = current.length > 0
+        ? new Set(current)
+        : new Set(defaultVisibleIdSet || []);
+      if (base.has(order.id)) base.delete(order.id);
+      else base.add(order.id);
+
+      const targetDate = new Date(order.createdAt as any);
+      const targetKey = Number.isNaN(targetDate.getTime())
+        ? ''
+        : `${targetDate.getFullYear()}-${targetDate.getMonth()}-${targetDate.getDate()}`;
+      const sameDay = orders
+        .filter((item) => {
+          const date = new Date(item.createdAt as any);
+          if (Number.isNaN(date.getTime())) return false;
+          return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}` === targetKey;
+        })
+        .sort((a, b) => new Date(b.createdAt as any).getTime() - new Date(a.createdAt as any).getTime());
+      const keep = sameDay.filter((item) => base.has(item.id)).slice(0, 10).map((item) => item.id);
+      sameDay.forEach((item) => {
+        if (base.has(item.id) && !keep.includes(item.id)) base.delete(item.id);
+      });
+      return Array.from(base);
+    });
+  };
+
+  const saveVisibleTransactions = async () => {
+    if (!restaurantId) return;
+    setSavingVisibility(true);
+    try {
+      await saveDailyTransactionVisibility(restaurantId, {
+        enabled: visibilityEnabled,
+        limit: 10,
+        visibleOrderIds,
+      });
+      setManagingVisibility(false);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Failed to save visible transactions.');
+    } finally {
+      setSavingVisibility(false);
+    }
+  };
 
   // Calculate summary statistics
   const stats = useMemo(() => {
@@ -392,7 +490,46 @@ export function OrderHistoryPage({ onBack, existingOrders, restaurantName = '', 
                   <ShoppingCartIcon className="w-5 h-5" />
                   All Orders
                 </h2>
+                {allowVisibilitySelection && visibilityEnabled && (
+                  managingVisibility ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setManagingVisibility(false)}
+                        className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-600 text-slate-300 hover:bg-slate-700"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingVisibility}
+                        onClick={saveVisibleTransactions}
+                        className="px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+                      >
+                        {savingVisibility ? 'Saving...' : 'Save visible transactions'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (visibleOrderIds.length === 0 && defaultVisibleIdSet) {
+                          setVisibleOrderIds(Array.from(defaultVisibleIdSet));
+                        }
+                        setManagingVisibility(true);
+                      }}
+                      className="px-3 py-1.5 text-xs font-medium rounded-lg border border-amber-500/40 text-amber-300 hover:bg-amber-500/10"
+                    >
+                      Manage daily visibility
+                    </button>
+                  )
+                )}
               </div>
+              {allowVisibilitySelection && visibilityEnabled && managingVisibility && (
+                <p className="mt-2 text-xs text-slate-400">
+                  Select up to 10 transactions for each day. Changes apply after saving.
+                </p>
+              )}
             </div>
             
             {loading ? (
@@ -406,9 +543,12 @@ export function OrderHistoryPage({ onBack, existingOrders, restaurantName = '', 
               </div>
             ) : (
               <OrdersHistoryTable
-                orders={orders}
+                orders={displayedOrders}
                 onSelectOrder={handleSelectOrder}
                 onExport={handleExport}
+                selectionMode={managingVisibility}
+                visibleOrderIds={visibleOrderIds}
+                onToggleVisible={handleToggleVisible}
               />
             )}
           </Card>
