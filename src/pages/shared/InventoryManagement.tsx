@@ -53,6 +53,7 @@ import {
   receivePurchaseOrder as apiReceivePurchaseOrder,
   recordWaste as apiRecordWaste,
   fetchItemMovements,
+  fetchMovements,
 } from '../../api/inventory';
 import {
   provisionSupplierPortalAccess,
@@ -289,6 +290,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
     [menuItems]
   );
 
+
   const inventoryLocations = useMemo(() => {
     const locs = inventory
       .map((rec) => rec.location || '')
@@ -312,6 +314,43 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
   const [currentPage, setCurrentPage] = useState(1);
   const [inventoryRowsPerPage, setInventoryRowsPerPage] = useState(DEFAULT_INVENTORY_ROWS_PER_PAGE);
   const [editingRow, setEditingRow] = useState<string | null>(null);
+
+  // "Recent changes" column: each item's latest stock movements (orders, voids,
+  // deliveries, adjustments) with date and time. The toggle is remembered per device.
+  const RECENT_DAYS = 7;
+  const [showRecentChanges, setShowRecentChanges] = useState(() => {
+    try { return localStorage.getItem('inventory.showRecentChanges') === '1'; } catch { return false; }
+  });
+  const [recentMoves, setRecentMoves] = useState<Record<string, StockMovement[]>>({});
+  const [recentMovesLoading, setRecentMovesLoading] = useState(false);
+  const toggleRecentChanges = () => {
+    setShowRecentChanges((v) => {
+      try { localStorage.setItem('inventory.showRecentChanges', v ? '0' : '1'); } catch { /* storage unavailable */ }
+      return !v;
+    });
+  };
+
+  useEffect(() => {
+    if (!showRecentChanges) return;
+    let cancelled = false;
+    setRecentMovesLoading(true);
+    const since = new Date(Date.now() - RECENT_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    fetchMovements({ from_date: since, limit: 1000 })
+      .then((moves) => {
+        if (cancelled) return;
+        const byItem: Record<string, StockMovement[]> = {};
+        moves
+          // Price/cost audit entries move no stock; leave them out
+          .filter((m) => Number(m.qty) !== 0 && !String(m.notes ?? '').startsWith('PRICE_CHANGE'))
+          .forEach((m) => {
+            const list = (byItem[m.menuItemId] ??= []);
+            if (list.length < 3) list.push(m); // newest first, keep three
+          });
+        setRecentMoves(byItem);
+      })
+      .finally(() => { if (!cancelled) setRecentMovesLoading(false); });
+    return () => { cancelled = true; };
+  }, [showRecentChanges, inventory]);
   const [editValues, setEditValues] = useState<Partial<InventoryRecord>>({});
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
   const [isBatchDeleting, setIsBatchDeleting] = useState(false);
@@ -1785,10 +1824,24 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
               </div>
             )}
 
+            <div className="flex justify-end mb-2">
+              <button
+                onClick={toggleRecentChanges}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  showRecentChanges
+                    ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
+                    : 'border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                <ClockIcon className="w-3.5 h-3.5" />
+                {showRecentChanges ? 'Hide recent changes' : 'Show recent changes'}
+              </button>
+            </div>
+
             {/* Table */}
             <Card className="bg-slate-800/50 border border-slate-700/50" padding="none">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[900px]">
+                <table className={`w-full ${showRecentChanges ? 'min-w-[1180px]' : 'min-w-[900px]'}`}>
                   <thead className="bg-slate-700/40 border-b border-slate-700/50">
                     <tr>
                       {isManager && (
@@ -1823,6 +1876,9 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                       <th className="px-4 py-3 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Price</th>
                       <th className="px-4 py-3 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Value</th>
                       <th className="px-4 py-3 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Purchase Date</th>
+                      {showRecentChanges && (
+                        <th className="px-4 py-3 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Recent changes ({RECENT_DAYS} days)</th>
+                      )}
                       {isManager && <th className="px-4 py-3 text-left text-xs font-semibold text-slate-400 uppercase tracking-wider">Actions</th>}
                     </tr>
                   </thead>
@@ -1904,6 +1960,36 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                           <td className="px-4 py-3 text-sm text-slate-300">{formatPrice(row.rec?.price ?? 0)}</td>
                           <td className="px-4 py-3 text-sm text-slate-300">{formatPrice((row.rec?.unitCost ?? 0) * row.stock)}</td>
                           <td className="px-4 py-3 text-sm text-slate-300 whitespace-nowrap">{row.rec?.purchaseDate || '-'}</td>
+                          {showRecentChanges && (
+                            <td className="px-4 py-3 min-w-[260px]">
+                              {recentMovesLoading && !recentMoves[targetMenuItemId] ? (
+                                <span className="text-xs text-slate-500">Loading…</span>
+                              ) : (recentMoves[targetMenuItemId] ?? []).length === 0 ? (
+                                <span className="text-xs text-slate-500">No changes</span>
+                              ) : (
+                                <ul className="space-y-0.5">
+                                  {recentMoves[targetMenuItemId].map((m) => {
+                                    const qty = Number(m.qty) || 0;
+                                    const what =
+                                      m.type === 'sale' ? `Order${m.reference ? ` #${m.reference}` : ''}`
+                                      : m.type === 'return' ? `Void${m.reference ? ` #${m.reference}` : ''}`
+                                      : m.type === 'purchase' ? 'Received'
+                                      : m.type === 'waste' ? 'Waste'
+                                      : m.type === 'transfer' ? 'Transfer'
+                                      : 'Adjusted';
+                                    const when = new Date(m.timestamp);
+                                    return (
+                                      <li key={m.id} className="text-xs whitespace-nowrap">
+                                        <span className={`font-semibold ${qty < 0 ? 'text-red-300' : 'text-emerald-300'}`}>{qty > 0 ? '+' : ''}{qty}</span>
+                                        <span className="text-slate-300"> · {what}</span>
+                                        <span className="text-slate-500"> · {when.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} {when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              )}
+                            </td>
+                          )}
                           {isManager && (
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-1 whitespace-nowrap">
