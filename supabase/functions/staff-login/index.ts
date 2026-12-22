@@ -1,27 +1,34 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { hashPassword, verifyPassword } from '../_shared/password.ts';
+import { signStaffToken, verifyStaffToken } from '../_shared/auth.ts';
 
 const db = createClient(
   Deno.env.get('SUPABASE_URL')!,
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
 );
 
-async function signJwt(payload: Record<string, unknown>, secret: string): Promise<string> {
-  const enc = new TextEncoder();
-  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  const body = btoa(JSON.stringify(payload))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  const signing = `${header}.${body}`;
-  const key = await crypto.subtle.importKey(
-    'raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(signing));
-  const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sig)))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  return `${signing}.${sigB64}`;
+const SESSION_SECONDS = 12 * 60 * 60;
+
+/** A session token for this staff member: proves who is calling to the other functions. */
+function sessionToken(staff: { id: string; restaurant_id: string; role: string }, secret: string): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  return signStaffToken({
+    iss: 'supabase',
+    aud: 'authenticated',
+    role: 'authenticated',
+    sub: staff.id,
+    restaurant_id: staff.restaurant_id,
+    staff_role: staff.role,
+    iat: now,
+    exp: now + SESSION_SECONDS,
+  }, secret);
 }
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status,
+  headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+});
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -129,21 +136,22 @@ Deno.serve(async (req) => {
       });
     }
 
-    const now = Math.floor(Date.now() / 1000);
-    const token = await signJwt({
-      iss: 'supabase',
-      aud: 'authenticated',
-      role: 'authenticated',
-      sub: staff.id,
-      restaurant_id: staff.restaurant_id,
-      staff_role: staff.role,
-      iat: now,
-      exp: now + 28800, // 8 hours
-    }, jwtSecret);
+    const token = await sessionToken(staff, jwtSecret);
 
     return new Response(JSON.stringify({ ...staff, token }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
+  }
+
+  // ── Refresh: swap a still-valid session token for a fresh one ────────────
+  if (action === 'refresh') {
+    const jwtSecret = Deno.env.get('SUPABASE_JWT_SECRET');
+    if (!jwtSecret) return json({ error: 'Server configuration error' }, 500);
+    const claims = await verifyStaffToken(String(req.headers.get('x-staff-token') ?? body.token ?? ''), jwtSecret);
+    if (!claims) return json({ error: 'Your session has expired. Log out and log in again.' }, 401);
+    const { data: staff } = await db.from('staff').select('id, restaurant_id, role').eq('id', claims.sub).maybeSingle();
+    if (!staff) return json({ error: 'Staff account not found' }, 401);
+    return json({ token: await sessionToken(staff, jwtSecret) });
   }
 
   // ── Change password ──────────────────────────────────────────────────────

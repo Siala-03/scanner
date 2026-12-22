@@ -1,3 +1,5 @@
+import { getStaffToken } from '../lib/supabase';
+
 export class ApiError extends Error {
   status: number;
   details?: unknown;
@@ -58,7 +60,7 @@ export async function apiRequest<T>(
       }
     }
 
-    const token = localStorage.getItem('token');
+    const token = await getStaffToken();
     if (staffId) {
       headers.set('x-staff-id', staffId);
     }

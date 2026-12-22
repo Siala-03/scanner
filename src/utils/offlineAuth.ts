@@ -27,6 +27,7 @@ export interface OfflineProfile {
   lockedUntil: number | null;
   lastLoginAt: number;
   authUserSnapshot: string;     // JSON of Staff — restored on offline login
+  sessionToken?: string | null; // signed session token from the last online login, restored while still valid
 }
 
 // ─── Storage ──────────────────────────────────────────────────────────────────
@@ -76,6 +77,7 @@ export function saveOfflineProfile(staff: Staff, restaurantName: string): void {
     lockedUntil: null,
     lastLoginAt: Date.now(),
     authUserSnapshot: JSON.stringify(staff),
+    sessionToken: localStorage.getItem('token'),
   };
   saveProfiles(profiles);
   localStorage.setItem('servv_last_staff_id', staff.id);
@@ -189,6 +191,14 @@ export function restoreSession(staffId: string): Staff | null {
     localStorage.setItem('staffId', staffId);
     localStorage.setItem('staffRole', staff.role);
     localStorage.setItem('restaurantId', profile.restaurantId);
+    // Restore the session token too while it is still valid, so calls work
+    // again as soon as the connection is back; otherwise an online login is needed.
+    if (profile.sessionToken && !localStorage.getItem('token')) {
+      try {
+        const exp = JSON.parse(atob(profile.sessionToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp;
+        if (typeof exp === 'number' && exp * 1000 > Date.now()) localStorage.setItem('token', profile.sessionToken);
+      } catch { /* malformed token: ignore */ }
+    }
     return staff;
   } catch {
     return null;
