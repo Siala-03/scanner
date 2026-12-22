@@ -15,6 +15,8 @@ export class ApiError extends Error {
 // Override VITE_API_URL with a full URL (e.g. https://backend.example.com/api) for external backends.
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+// Origin of the Express backend when it is hosted apart from the frontend, e.g. https://scanner-backend.onrender.com
+const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '').replace(/\/api$/, '');
 
 export async function apiRequest<T>(
   path: string,
@@ -23,8 +25,9 @@ export async function apiRequest<T>(
   let url = path;
   if (!path.startsWith('http')) {
     if (path.startsWith('/api/')) {
-      // Express backend routes: keep as same-origin path (reverse proxy handles routing)
-      url = path;
+      // Express backend routes. Same-origin by default (a reverse proxy routes /api);
+      // VITE_BACKEND_URL points them at a separately hosted backend instead.
+      url = BACKEND_URL ? `${BACKEND_URL}${path}` : path;
     } else {
       const prefix = API_BASE.endsWith('/') ? API_BASE.slice(0, -1) : API_BASE;
       url = path.startsWith('/') ? `${prefix}${path}` : `${prefix}/${path}`;
@@ -85,6 +88,12 @@ export async function apiRequest<T>(
   // Handle 204 No Content responses
   if (res.status === 204) {
     return {} as T;
+  }
+
+  // A web page instead of data means the request never reached the API: the
+  // host served the app itself (e.g. a catch-all rewrite to index.html).
+  if (res.ok && (res.headers.get('content-type') ?? '').includes('text/html')) {
+    throw new ApiError(502, 'The server could not be reached. Please try again later.');
   }
 
   const data = await res.json().catch(() => ({}));

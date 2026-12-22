@@ -61,6 +61,7 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
 
   const [invoices, setInvoices] = useState<EbmInvoice[]>([]);
   const [invoicesLoading, setInvoicesLoading] = useState(false);
+  const [invoicesError, setInvoicesError] = useState<string | null>(null);
   const [invoiceOffset, setInvoiceOffset] = useState(0);
   const [invoiceFilter, setInvoiceFilter] = useState<string>('');
   const [expandedInvoice, setExpandedInvoice] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
     setLoading(true);
     try {
       const data = await getEbmConfig(restaurantId);
-      if (data) {
+      if (data && typeof data.base_url === 'string') {
         setConfig(data);
         setVsdcMode(inferMode(data.base_url));
         setForm({
@@ -87,14 +88,23 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
 
   const loadInvoices = useCallback(async (offset = 0, status = '') => {
     setInvoicesLoading(true);
+    setInvoicesError(null);
     try {
       const data = await getEbmInvoices(restaurantId, {
         limit: 20,
         offset,
         status: status || undefined,
       });
-      setInvoices(data);
-    } catch { setInvoices([]); }
+      if (Array.isArray(data)) {
+        setInvoices(data);
+      } else {
+        setInvoices([]);
+        setInvoicesError('Could not load fiscal invoices.');
+      }
+    } catch (err) {
+      setInvoices([]);
+      setInvoicesError(err instanceof Error ? err.message : 'Could not load fiscal invoices.');
+    }
     finally { setInvoicesLoading(false); }
   }, [restaurantId]);
 
@@ -323,7 +333,7 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
               </div>
               <button
                 onClick={() => {
-                  const apiUrl = (import.meta.env.VITE_API_URL || window.location.origin).replace(/\/$/, '');
+                  const apiUrl = (import.meta.env.VITE_BACKEND_URL || import.meta.env.VITE_API_URL || window.location.origin).replace(/\/$/, '');
                   const syncScript = [
                     `$CONFIG = @{`,
                     `    ServvApiUrl  = '${apiUrl}'`,
@@ -503,6 +513,8 @@ export function EbmSettings({ restaurantId }: EbmSettingsProps) {
 
         {invoicesLoading ? (
           <div className="text-center py-10 text-slate-500 text-sm">Loading invoices…</div>
+        ) : invoicesError ? (
+          <div className="text-center py-10 text-amber-400 text-sm">{invoicesError}</div>
         ) : invoices.length === 0 ? (
           <div className="text-center py-10 text-slate-500 text-sm">No fiscal invoices found.</div>
         ) : (
