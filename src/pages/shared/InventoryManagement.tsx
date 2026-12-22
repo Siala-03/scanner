@@ -2947,6 +2947,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                     <option value="bags">Bags</option>
                     <option value="bottles">Bottles</option>
                     <option value="cans">Cans</option>
+                    <option value="tots">Tots</option>
                   </select>
                   <input
                     type="number"
@@ -3029,7 +3030,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                       onChange={(e) => setEditValues((v) => ({ ...v, unitMeasurement: e.target.value }))}
                       className={`mt-1 ${addItemInputClass}`}
                     >
-                      {['units','kg','g','L','ml','boxes','cases','packs','bags','bottles','cans'].map((u) => (
+                      {['units','kg','g','L','ml','boxes','cases','packs','bags','bottles','cans','tots'].map((u) => (
                         <option key={u} value={u}>{u}</option>
                       ))}
                     </select>
@@ -3246,7 +3247,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                   onChange={(e) => setNewInventoryItemUnitMeasurement(e.target.value)}
                   className={`mt-1 ${addItemInputClass}`}
                 >
-                  {['units','kg','g','L','ml','boxes','cases','packs','bags','bottles','cans'].map((u) => (
+                  {['units','kg','g','L','ml','boxes','cases','packs','bags','bottles','cans','tots'].map((u) => (
                     <option key={u} value={u}>{u}</option>
                   ))}
                 </select>
