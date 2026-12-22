@@ -1782,7 +1782,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
             </div>
 
             {/* Filters */}
-            <div className="flex flex-col md:flex-row gap-3 mb-4">
+            <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-3 mb-4">
               <SearchBar value={query} onChange={setQuery} placeholder="Search items..." className="md:w-80" />
               <select
                 value={categoryFilter}
@@ -1815,6 +1815,48 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                   </button>
                 ))}
               </div>
+
+              {/* Orders by time: toggle plus range, in the same row */}
+              <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+                {showRecentChanges && (
+                  <div
+                    className={`flex items-center rounded-lg border bg-slate-800 text-sm ${
+                      new Date(changesFrom) > new Date(changesTo) ? 'border-red-500/70' : 'border-slate-700'
+                    }`}
+                    title={new Date(changesFrom) > new Date(changesTo) ? '"From" must be before "To"' : 'Orders in this time range'}
+                  >
+                    <input
+                      type="datetime-local"
+                      aria-label="From"
+                      value={changesFrom}
+                      max={changesTo}
+                      onChange={(e) => { setChangesFrom(e.target.value); setExpandedChangesRow(null); }}
+                      className="bg-transparent px-2.5 py-2 text-slate-100 focus:outline-none [color-scheme:dark]"
+                    />
+                    <span className="text-slate-500 px-0.5">–</span>
+                    <input
+                      type="datetime-local"
+                      aria-label="To"
+                      value={changesTo}
+                      min={changesFrom}
+                      onChange={(e) => { setChangesTo(e.target.value); setExpandedChangesRow(null); }}
+                      className="bg-transparent px-2.5 py-2 text-slate-100 focus:outline-none [color-scheme:dark]"
+                    />
+                  </div>
+                )}
+                <button
+                  onClick={toggleRecentChanges}
+                  title={showRecentChanges ? 'Hide the Ordered column' : 'Show how many of each item were ordered in a time range'}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                    showRecentChanges
+                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                      : 'border-slate-700 bg-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <ClockIcon className="w-4 h-4" />
+                  {showRecentChanges ? 'Hide orders' : 'Orders by time'}
+                </button>
+              </div>
             </div>
 
             {/* Batch action toolbar */}
@@ -1845,47 +1887,6 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
                 </button>
               </div>
             )}
-
-            <div className="flex flex-wrap items-center justify-end gap-2 mb-2">
-              {showRecentChanges && (
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                  <label className="flex items-center gap-1.5">
-                    From
-                    <input
-                      type="datetime-local"
-                      value={changesFrom}
-                      max={changesTo}
-                      onChange={(e) => { setChangesFrom(e.target.value); setExpandedChangesRow(null); }}
-                      className="rounded-md border border-slate-600 bg-slate-800 px-2 py-1 text-slate-200 [color-scheme:dark]"
-                    />
-                  </label>
-                  <label className="flex items-center gap-1.5">
-                    To
-                    <input
-                      type="datetime-local"
-                      value={changesTo}
-                      min={changesFrom}
-                      onChange={(e) => { setChangesTo(e.target.value); setExpandedChangesRow(null); }}
-                      className="rounded-md border border-slate-600 bg-slate-800 px-2 py-1 text-slate-200 [color-scheme:dark]"
-                    />
-                  </label>
-                  {new Date(changesFrom) > new Date(changesTo) && (
-                    <span className="text-amber-400">"From" must be before "To".</span>
-                  )}
-                </div>
-              )}
-              <button
-                onClick={toggleRecentChanges}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                  showRecentChanges
-                    ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
-                    : 'border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                <ClockIcon className="w-3.5 h-3.5" />
-                {showRecentChanges ? 'Hide orders by time' : 'Show orders by time'}
-              </button>
-            </div>
 
             {/* Table */}
             <Card className="bg-slate-800/50 border border-slate-700/50" padding="none">
@@ -2746,7 +2747,7 @@ export function InventoryManagement({ role, inventoryScope = 'all' }: InventoryM
         ════════════════════════════════════════════════════════════════ */}
         {activeTab === 'waste' && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-            <div className="flex flex-col md:flex-row gap-3 mb-4">
+            <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-3 mb-4">
               <SearchBar value={wasteQuery} onChange={setWasteQuery} placeholder="Search waste entries..." className="md:w-80" />
             </div>
             <Card className="bg-slate-800/50 border border-slate-700/50" padding="none">
