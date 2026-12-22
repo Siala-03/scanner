@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { XIcon } from 'lucide-react';
 import { formatPrice } from '../../utils/currency';
-import { fetchPinHashes, verifyPinAgainstHash } from '../../utils/staffPin';
+import { fetchPinStatus, verifyStaffPin } from '../../utils/staffPin';
 import { applyOrderDiscount } from '../../api/orders';
 
 interface DiscountModalProps {
@@ -27,30 +27,36 @@ export function DiscountModal({ orderId, orderLabel, fullTotal, currentDiscount,
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [pinHashes, setPinHashes] = useState<Record<string, string>>({});
+  const [pinStaff, setPinStaff] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    fetchPinHashes().then(setPinHashes).catch(() => setPinHashes({}));
+    fetchPinStatus().then(setPinStaff).catch(() => setPinStaff({}));
   }, []);
 
   const num = parseFloat(value) || 0;
   const discount = Math.min(fullTotal, Math.max(0, mode === 'percent' ? (fullTotal * num) / 100 : num));
   const roundedDiscount = Math.round(discount);
   const newTotal = fullTotal - roundedDiscount;
-  const managerHasPin = !!managerId && !!pinHashes[managerId];
+  const managerHasPin = !!managerId && !!pinStaff[managerId];
 
   const apply = async (amount: number) => {
     setError('');
     if (amount > 0 && !reason.trim()) return setError('Add a reason for the discount.');
     if (!managerId) return setError('Choose the approving manager.');
-    if (!pinHashes[managerId]) return setError('This manager has no PIN. Set one in Staff, then Credentials.');
+    if (!pinStaff[managerId]) return setError('This manager has no PIN. Set one in Staff, then Credentials.');
     if (!/^\d{4}$/.test(pin)) return setError('Enter the manager’s 4-digit PIN.');
     setSaving(true);
     try {
-      const ok = await verifyPinAgainstHash(pin, pinHashes[managerId]);
-      if (!ok) {
+      const check = await verifyStaffPin(managerId, pin);
+      if (!check.valid) {
         setPin('');
-        return setError('Incorrect PIN.');
+        return setError(
+          check.lockedSeconds
+            ? `Too many attempts. Try again in ${Math.ceil(check.lockedSeconds / 60)} min.`
+            : check.offline
+              ? 'Offline: this manager’s PIN hasn’t been used on this device yet.'
+              : 'Incorrect PIN.',
+        );
       }
       const manager = managers.find((m) => m.id === managerId);
       const updated = await applyOrderDiscount(orderId, {

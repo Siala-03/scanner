@@ -20,6 +20,57 @@ interface KitchenOrder {
   loyaltyFreeItemId?: string;
   loyaltyDiscount?: number;
   requiresKitchen?: boolean;
+  /** Orders behind this ticket. A split bill's parts share one ticket: the main bill's. */
+  memberIds?: string[];
+}
+
+const STATUS_RANK: Record<string, number> = { pending: 0, verified: 1, preparing: 2, ready: 3 };
+
+/**
+ * A bill split into one bill per guest is still one table's food. Show its
+ * split bills as the original ticket (main bill's id and number), with the
+ * items added back together and the least advanced status, so the kitchen sees
+ * the same ticket it was already cooking.
+ */
+function mergeSplitTickets(orders: (KitchenOrder & { splitParentId?: string; splitParentNumber?: string; itemIds?: string[] })[]): KitchenOrder[] {
+  const result: KitchenOrder[] = [];
+  const groups = new Map<string, KitchenOrder & { lines: Map<string, { name: string; quantity: number; notes?: string }> }>();
+
+  for (const order of orders) {
+    const { splitParentId, splitParentNumber, itemIds, ...ticket } = order;
+    if (!splitParentId) {
+      result.push(ticket);
+      continue;
+    }
+    let group = groups.get(splitParentId);
+    if (!group) {
+      group = {
+        ...ticket,
+        id: splitParentId,
+        orderNumber: splitParentNumber || ticket.orderNumber,
+        memberIds: [],
+        lines: new Map(),
+      };
+      groups.set(splitParentId, group);
+      result.push(group);
+    }
+    group.memberIds!.push(order.id);
+    if ((STATUS_RANK[ticket.status] ?? 0) < (STATUS_RANK[group.status] ?? 0)) group.status = ticket.status;
+    if (ticket.createdAt && (!group.createdAt || ticket.createdAt < group.createdAt)) group.createdAt = ticket.createdAt;
+    ticket.items.forEach((item, i) => {
+      // The same line of the main bill, shared between guests, adds back up.
+      const key = itemIds?.[i] || `${item.name}|${item.notes ?? ''}`;
+      const line = group!.lines.get(key);
+      if (line) line.quantity += item.quantity;
+      else group!.lines.set(key, { ...item });
+    });
+  }
+
+  return result.map((ticket) => {
+    if (!('lines' in ticket)) return ticket;
+    const { lines, ...rest } = ticket as KitchenOrder & { lines: Map<string, { name: string; quantity: number; notes?: string }> };
+    return { ...rest, items: Array.from(lines.values()) };
+  });
 }
 
 interface KitchenStats {
@@ -101,11 +152,14 @@ function formatDuration(minutes: number): string {
 async function fetchKitchenOrders(restaurantId?: string): Promise<KitchenOrder[]> {
   try {
     const data = await fetchKitchenOrdersFromDb(restaurantId);
-    return data
+    const tickets = data
       // Show orders unless explicitly marked as non-kitchen (e.g. drinks).
       // null/undefined means the column may not exist in this schema — show by default.
       .filter((o: any) => (o.requiresKitchen ?? o.requires_kitchen) !== false)
       .map((o: any) => ({
+        splitParentId: o.split_parent_id ?? o.splitParentId ?? undefined,
+        splitParentNumber: o.split_parent_number ?? o.splitParentNumber ?? undefined,
+        itemIds: Array.isArray(o.items) ? liveItems(o, 'kitchen').map((item: any) => String(item.id ?? '')) : [],
         id: o.id,
         orderNumber: o.orderNumber || o.order_number,
         tableNumber: o.tableNumber || o.table_number,
@@ -124,6 +178,7 @@ async function fetchKitchenOrders(restaurantId?: string): Promise<KitchenOrder[]
       }))
       // An order whose food was all voided, or that only had drinks, has nothing to cook.
       .filter((o: any) => o.items.length > 0);
+    return mergeSplitTickets(tickets);
   } catch (e) {
     console.error('Failed to fetch from API:', e);
     return [];
@@ -219,6 +274,9 @@ export function KitchenDisplay({ onLogout, restaurantId, restaurantName }: { onL
     const requiresKitchen = rawOrder.requiresKitchen ?? rawOrder.requires_kitchen;
     // Hide only if explicitly marked as non-kitchen (e.g. pure drink orders).
     if (requiresKitchen === false) return;
+
+    // A split bill's parts are shown as one ticket; the next refresh regroups them.
+    if (rawOrder.split_parent_id ?? rawOrder.splitParentId) return;
 
     const status = rawOrder.status;
     if (!['pending', 'verified', 'preparing', 'ready'].includes(status)) return;
@@ -381,9 +439,13 @@ export function KitchenDisplay({ onLogout, restaurantId, restaurantName }: { onL
     return () => clearInterval(interval);
   }, [loadAnalytics]);
 
+  // A ticket can stand for several orders (a split bill's parts): update them all.
+  const ticketMembers = (orderId: string): string[] =>
+    orders.find((o) => o.id === orderId)?.memberIds ?? [orderId];
+
   const handleStatusChange = async (orderId: string, newStatus: 'pending' | 'preparing' | 'ready') => {
     try {
-      await updateOrderStatus(orderId, newStatus);
+      await Promise.all(ticketMembers(orderId).map((id) => updateOrderStatus(id, newStatus)));
     } catch (e) {
       console.error('Failed to update status:', e);
     }
@@ -397,7 +459,7 @@ export function KitchenDisplay({ onLogout, restaurantId, restaurantName }: { onL
 
   const handleComplete = async (orderId: string) => {
     try {
-      await updateOrderStatus(orderId, 'served');
+      await Promise.all(ticketMembers(orderId).map((id) => updateOrderStatus(id, 'served')));
     } catch (e) {
       console.error('Failed to complete:', e);
     }

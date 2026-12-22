@@ -9,6 +9,9 @@ import { authenticate, requireRole } from '../_shared/auth.ts';
 // POST { action: 'verify', staffId, pin }   → { valid: boolean, lockedSeconds?: number }
 // POST { action: 'set',    staffId, pin }   → { success: true }   (manager/supervisor)
 // POST { action: 'clear',  staffId }        → { success: true }   (manager/supervisor)
+// POST { action: 'split', orderId, shares | requestId, managerId, pin, requestedBy?, requestedByName? }
+//                                           → { children: [orderId] }
+// POST { action: 'unsplit', orderId, managerId, pin } → { success: true }
 
 const db = () => createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -57,6 +60,49 @@ async function sameRestaurant(client: ReturnType<typeof db>, staffId: string, re
   return !!data && String(data.restaurant_id) === String(restaurantId);
 }
 
+type PinResult = { valid: boolean; lockedSeconds?: number; noPin?: boolean };
+
+/** Check a staff member's PIN, counting failures and locking briefly after too many. */
+async function checkStaffPin(client: ReturnType<typeof db>, staffId: string, pin: string): Promise<PinResult> {
+  const { data: row } = await client.from('staff_pins').select('*').eq('staff_id', staffId).maybeSingle();
+  if (!row) return { valid: false, noPin: true };
+
+  const lockedMs = row.locked_until ? new Date(row.locked_until).getTime() - Date.now() : 0;
+  if (lockedMs > 0) return { valid: false, lockedSeconds: Math.ceil(lockedMs / 1000) };
+
+  const { valid, legacy } = await checkPin(pin, row.pin_hash);
+  if (valid) {
+    await client.from('staff_pins').update({
+      failed_attempts: 0,
+      locked_until: null,
+      ...(legacy ? { pin_hash: await hashPin(pin), updated_at: new Date().toISOString() } : {}),
+    }).eq('staff_id', staffId);
+    return { valid: true };
+  }
+
+  // Wrong PIN: count it, and lock briefly after too many tries (4 digits = 10k guesses).
+  const attempts = (row.failed_attempts ?? 0) + 1;
+  const lock = attempts >= MAX_ATTEMPTS;
+  await client.from('staff_pins').update({
+    failed_attempts: lock ? 0 : attempts,
+    locked_until: lock ? new Date(Date.now() + LOCK_MINUTES * 60_000).toISOString() : null,
+  }).eq('staff_id', staffId);
+  return { valid: false, ...(lock ? { lockedSeconds: LOCK_MINUTES * 60 } : {}) };
+}
+
+/** A manager approves with their PIN; returns an error response, or null when approved. */
+async function managerApproval(client: ReturnType<typeof db>, managerId: string, pin: string, restaurantId: string): Promise<Response | null> {
+  if (!managerId) return err('Choose the approving manager.', 400);
+  const { data: manager } = await client.from('staff').select('restaurant_id, role').eq('id', managerId).maybeSingle();
+  if (!manager || String(manager.restaurant_id) !== restaurantId) return err('Approving manager not found.', 400);
+  if (!['manager', 'superadmin'].includes(manager.role)) return err('Only a manager can approve a split bill.', 400);
+  const result = await checkStaffPin(client, managerId, pin);
+  if (result.valid) return null;
+  if (result.noPin) return err('This manager has no PIN. Set one in Staff, then Credentials.', 400);
+  if (result.lockedSeconds) return err(`Too many attempts. Try again in ${Math.ceil(result.lockedSeconds / 60)} min.`, 429);
+  return err('Incorrect PIN.', 400);
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return optionsResponse();
   if (req.method !== 'POST') return err('Method not allowed', 405);
@@ -73,36 +119,45 @@ Deno.serve(async (req: Request) => {
       return cors({ pins: Object.fromEntries((data ?? []).map((r: any) => [r.staff_id, true])) });
     }
 
+    // Split a bill: the manager's PIN is checked here, then the database does
+    // the split in one transaction. Only the service role can call it.
+    if (body.action === 'split') {
+      const managerId = String(body.managerId ?? '');
+      const denied = await managerApproval(client, managerId, String(body.pin ?? ''), restaurantId);
+      if (denied) return denied;
+      const { data, error } = await client.rpc('split_order_approved', {
+        p_restaurant_id: restaurantId,
+        p_order_id: String(body.orderId ?? ''),
+        p_shares: body.requestId ? null : (body.shares ?? null),
+        p_manager_id: managerId,
+        p_requested_by: body.requestedBy ?? null,
+        p_requested_by_name: body.requestedByName ?? null,
+        p_request_id: body.requestId ?? null,
+      });
+      if (error) return err(error.message, 400);
+      return cors({ children: (data as any)?.children ?? [] });
+    }
+
+    if (body.action === 'unsplit') {
+      const managerId = String(body.managerId ?? '');
+      const denied = await managerApproval(client, managerId, String(body.pin ?? ''), restaurantId);
+      if (denied) return denied;
+      const { error } = await client.rpc('unsplit_order_approved', {
+        p_restaurant_id: restaurantId,
+        p_order_id: String(body.orderId ?? ''),
+        p_manager_id: managerId,
+      });
+      if (error) return err(error.message, 400);
+      return cors({ success: true });
+    }
+
     const staffId = String(body.staffId ?? '');
     if (!staffId) return err('staffId is required', 400);
     if (!(await sameRestaurant(client, staffId, restaurantId))) return err('Staff member not found', 404);
 
     if (body.action === 'verify') {
-      const pin = String(body.pin ?? '');
-      const { data: row } = await client.from('staff_pins').select('*').eq('staff_id', staffId).maybeSingle();
-      if (!row) return cors({ valid: false });
-
-      const lockedMs = row.locked_until ? new Date(row.locked_until).getTime() - Date.now() : 0;
-      if (lockedMs > 0) return cors({ valid: false, lockedSeconds: Math.ceil(lockedMs / 1000) });
-
-      const { valid, legacy } = await checkPin(pin, row.pin_hash);
-      if (valid) {
-        await client.from('staff_pins').update({
-          failed_attempts: 0,
-          locked_until: null,
-          ...(legacy ? { pin_hash: await hashPin(pin), updated_at: new Date().toISOString() } : {}),
-        }).eq('staff_id', staffId);
-        return cors({ valid: true });
-      }
-
-      // Wrong PIN: count it, and lock briefly after too many tries (4 digits = 10k guesses).
-      const attempts = (row.failed_attempts ?? 0) + 1;
-      const lock = attempts >= MAX_ATTEMPTS;
-      await client.from('staff_pins').update({
-        failed_attempts: lock ? 0 : attempts,
-        locked_until: lock ? new Date(Date.now() + LOCK_MINUTES * 60_000).toISOString() : null,
-      }).eq('staff_id', staffId);
-      return cors({ valid: false, ...(lock ? { lockedSeconds: LOCK_MINUTES * 60 } : {}) });
+      const { valid, lockedSeconds } = await checkStaffPin(client, staffId, String(body.pin ?? ''));
+      return cors({ valid, ...(lockedSeconds ? { lockedSeconds } : {}) });
     }
 
     requireRole(ctx, 'manager', 'supervisor', 'superadmin');

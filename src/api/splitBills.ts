@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase';
+import { supabase, callEdgeFn } from '../lib/supabase';
 import type { Order } from '../types';
 
 const db = supabase;
@@ -40,7 +40,7 @@ export interface SplitRequest {
   created_at: string;
 }
 
-const MIGRATION_HINT = 'Split bills need a database update first (migration 083).';
+const MIGRATION_HINT = 'Split bills need a database update first (migrations 083 to 086).';
 
 /** Turn a Supabase error into a message staff can act on. */
 function toError(error: any): Error {
@@ -55,6 +55,23 @@ function toError(error: any): Error {
   return new Error(message);
 }
 
+/**
+ * Splits and undos go through the staff-pin Edge Function: it checks the
+ * manager's PIN server-side (salted, with a lockout), then the database does
+ * the split in one transaction. The browser never sees PIN hashes.
+ */
+async function splitCall(body: Record<string, unknown>): Promise<any> {
+  if (!getRestaurantId()) throw new Error('No company selected');
+  try {
+    return await callEdgeFn('staff-pin', { method: 'POST', body });
+  } catch (e: any) {
+    if (e instanceof TypeError || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      throw new Error('Splitting a bill needs an internet connection.');
+    }
+    throw toError(e);
+  }
+}
+
 /** Split a bill now, approved on the spot with the manager's PIN. */
 export async function splitOrder(
   orderId: string,
@@ -62,33 +79,21 @@ export async function splitOrder(
   approval: { managerId: string; pin: string },
   requestedBy?: { id?: string | null; name?: string | null },
 ): Promise<string[]> {
-  const restaurantId = getRestaurantId();
-  if (!restaurantId) throw new Error('No company selected');
-  const { data, error } = await db.rpc('split_order', {
-    p_restaurant_id: restaurantId,
-    p_order_id: orderId,
-    p_shares: shares,
-    p_manager_id: approval.managerId,
-    p_manager_pin: approval.pin,
-    p_requested_by: requestedBy?.id ?? null,
-    p_requested_by_name: requestedBy?.name ?? null,
-    p_request_id: null,
+  const data = await splitCall({
+    action: 'split',
+    orderId,
+    shares,
+    managerId: approval.managerId,
+    pin: approval.pin,
+    requestedBy: requestedBy?.id ?? null,
+    requestedByName: requestedBy?.name ?? null,
   });
-  if (error) throw toError(error);
-  return ((data as any)?.children ?? []) as string[];
+  return (data?.children ?? []) as string[];
 }
 
 /** Undo a split while none of its bills is paid. */
 export async function unsplitOrder(parentId: string, approval: { managerId: string; pin: string }): Promise<void> {
-  const restaurantId = getRestaurantId();
-  if (!restaurantId) throw new Error('No company selected');
-  const { error } = await db.rpc('unsplit_order', {
-    p_restaurant_id: restaurantId,
-    p_order_id: parentId,
-    p_manager_id: approval.managerId,
-    p_manager_pin: approval.pin,
-  });
-  if (error) throw toError(error);
+  await splitCall({ action: 'unsplit', orderId: parentId, managerId: approval.managerId, pin: approval.pin });
 }
 
 /** Send a split for a manager to approve later. */
@@ -141,19 +146,14 @@ export async function approveSplitRequest(
   request: SplitRequest,
   approval: { managerId: string; pin: string },
 ): Promise<string[]> {
-  const restaurantId = getRestaurantId() || request.restaurant_id;
-  const { data, error } = await db.rpc('split_order', {
-    p_restaurant_id: restaurantId,
-    p_order_id: request.order_id,
-    p_shares: null,
-    p_manager_id: approval.managerId,
-    p_manager_pin: approval.pin,
-    p_requested_by: null,
-    p_requested_by_name: null,
-    p_request_id: request.id,
+  const data = await splitCall({
+    action: 'split',
+    orderId: request.order_id,
+    requestId: request.id,
+    managerId: approval.managerId,
+    pin: approval.pin,
   });
-  if (error) throw toError(error);
-  return ((data as any)?.children ?? []) as string[];
+  return (data?.children ?? []) as string[];
 }
 
 export async function rejectSplitRequest(
