@@ -9,7 +9,8 @@ export type OrderStatus =
   | 'preparing' 
   | 'ready' 
   | 'served' 
-  | 'cancelled';
+  | 'cancelled'
+  | 'split'; // main bill of a split bill, kept for records
 
 export type OrderItemStatus = 
   | 'pending' 

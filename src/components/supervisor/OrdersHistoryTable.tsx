@@ -15,10 +15,12 @@ type SortField = 'id' | 'tableNumber' | 'total' | 'createdAt' | 'status';
 type SortDirection = 'asc' | 'desc';
 
 // History shows whether an order has been paid, not where it is in the kitchen.
-type PaymentState = 'paid' | 'pending' | 'cancelled';
+type PaymentState = 'paid' | 'pending' | 'cancelled' | 'split';
 
 export function getPaymentState(order: any): PaymentState {
   if (order.status === 'cancelled') return 'cancelled';
+  // Main bill of a split: kept for records, paid through its splits.
+  if (order.status === 'split') return 'split';
   const ps = order.paymentStatus ?? order.payment_status;
   return ps === 'confirmed' || ps === 'paid' ? 'paid' : 'pending';
 }
@@ -27,6 +29,7 @@ const PAYMENT_BADGE: Record<PaymentState, { label: string; className: string }> 
   paid: { label: 'Paid', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
   pending: { label: 'Pending', className: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
   cancelled: { label: 'Cancelled', className: 'bg-red-500/15 text-red-300 border-red-500/30' },
+  split: { label: 'Split', className: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
 };
 
 export function OrdersHistoryTable({ orders, onSelectOrder, onExport }: OrdersHistoryTableProps) {

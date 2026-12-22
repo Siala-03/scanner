@@ -9,9 +9,11 @@ import { fetchOrdersByDateRange, cancelOrder, fetchCancellationRequestByOrderId,
 import type { CancellationDetails } from '../../components/waiter/OrderDetailModal';
 import { VoidReasonModal } from '../../components/shared/VoidReasonModal';
 import type { RestaurantReceiptSettings } from '../../api/restaurants';
-import { buildReceiptHtml, orderToReceiptData, printReceipt, buildKitchenTicketHtml, printKitchenTicket } from '../../utils/receipt';
+import { buildReceiptHtml, orderToReceiptData, printReceipt, buildKitchenTicketHtml, printKitchenTicket, buildSplitRecordHtml } from '../../utils/receipt';
+import { fetchSplitFamily } from '../../api/splitBills';
 import { downloadCsv, buildOrdersCsv } from '../../utils/csv';
 import { revenueAmount } from '../../utils/payments';
+import { countsAsOrder } from '../../utils/splitBill';
 import { liveItems } from '../../utils/orderItems';
 
 // Type alias to handle both API and local Order types
@@ -114,7 +116,7 @@ export function OrderHistoryPage({ onBack, existingOrders, restaurantName = '', 
       return ps === 'confirmed' || ps === 'paid';
     };
 
-    const nonCancelled = orders.filter(o => o.status !== 'cancelled');
+    const nonCancelled = orders.filter(countsAsOrder); // also leaves out split main bills
 
     // Mgt consumption isn't revenue
     const confirmedRevenue = nonCancelled
@@ -225,6 +227,19 @@ export function OrderHistoryPage({ onBack, existingOrders, restaurantName = '', 
   };
 
   const handlePrintReceipt = (order: Order) => {
+    // The main bill of a split is never a customer receipt: print its record copy.
+    if ((order as any).status === 'split') {
+      fetchSplitFamily(order.id)
+        .then(({ parent, children }) => printReceipt(buildSplitRecordHtml({
+          restaurantName: restaurantName || 'Company',
+          restaurantAddress: [receiptSettings.address, receiptSettings.city].filter(Boolean).join(', '),
+          restaurantPhone: receiptSettings.phone,
+          parent,
+          children,
+        })))
+        .catch((err) => alert(err?.message || 'Could not print the record copy.'));
+      return;
+    }
     const rawItems = Array.isArray(order.items)
       ? order.items
       : typeof order.items === 'string'

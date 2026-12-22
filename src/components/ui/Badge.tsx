@@ -11,6 +11,7 @@ interface BadgeProps {
   'ready' |
   'served' |
   'cancelled' |
+  'split' |
   'count' |
   'primary' |
   'secondary' |
@@ -35,6 +36,7 @@ export function Badge({
     ready: 'bg-green-100 text-green-700',
     served: 'bg-slate-100 text-slate-600',
     cancelled: 'bg-red-100 text-red-700',
+    split: 'bg-indigo-100 text-indigo-700',
     count: 'bg-amber-500 text-white',
     primary: 'bg-amber-100 text-amber-700',
     secondary: 'bg-slate-200 text-slate-700',
@@ -64,7 +66,8 @@ export function StatusBadge({ status }: {status: OrderStatus;}) {
     preparing: 'Preparing',
     ready: 'Ready',
     served: 'Served',
-    cancelled: 'Cancelled'
+    cancelled: 'Cancelled',
+    split: 'Split'
   };
   return <Badge variant={status}>{statusLabels[status]}</Badge>;
 }

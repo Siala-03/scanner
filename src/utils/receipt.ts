@@ -1,4 +1,5 @@
 import { Order } from '../types';
+import { splitCaption } from './splitBill';
 
 // ============================================
 // PRINTER WIDTH HELPERS
@@ -173,6 +174,10 @@ export interface ReceiptData {
   // Additional
   notes?: string;
   specialInstructions?: string;
+  /** On a split bill: e.g. "Split A of 3 · Main bill #ABC1234". */
+  splitInfo?: string;
+  /** On a split bill: the guest's name, if one was given. */
+  splitGuest?: string;
 
   // OSDC / EBM fiscal metadata
   osdcVenueTin?: string;
@@ -314,6 +319,11 @@ export function orderToReceiptData(
 
     notes: options.notes || order.notes,
     specialInstructions: order.specialInstructions,
+
+    ...(o.split_parent_id ? {
+      splitInfo: `${splitCaption(o)}${o.split_parent_number ? ` · Main bill #${o.split_parent_number}` : ''}`,
+      splitGuest: o.split_guest || undefined,
+    } : {}),
 
     osdcVenueTin: options.osdcVenueTin,
     osdcBranchId: options.osdcBranchId,
@@ -486,6 +496,8 @@ export function buildReceiptHtml(receipt: ReceiptData, printerWidth: '58mm' | '8
     ${tableNumber  ? `<tr><td>Table</td><td>${tableNumber}</td></tr>` : ''}
     ${serverName ? `<tr><td>Served by</td><td>${serverName}</td></tr>` : ''}
     ${customerName ? `<tr><td>Customer</td><td>${customerName}</td></tr>` : ''}
+    ${receipt.splitInfo ? `<tr><td>Split bill</td><td>${escapeHtml(receipt.splitInfo)}</td></tr>` : ''}
+    ${receipt.splitGuest ? `<tr><td>Guest</td><td>${escapeHtml(receipt.splitGuest)}</td></tr>` : ''}
   </table>
 
   <hr class="dashed">
@@ -580,6 +592,166 @@ export function buildReceiptHtml(receipt: ReceiptData, printerWidth: '58mm' | '8
   }
 <\/script>
 
+</body>
+</html>`;
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ============================================
+// SPLIT BILLS
+// ============================================
+
+/**
+ * Several receipts in one print job (one popup), each on its own page so a
+ * thermal printer cuts between them. Used to print every split of a bill at once.
+ */
+export function buildCombinedReceiptsHtml(receipts: ReceiptData[], printerWidth: '58mm' | '80mm' = getPrinterWidth()): string {
+  if (receipts.length === 0) return '';
+  const docs = receipts.map((r) => buildReceiptHtml(r, printerWidth));
+  const paperOf = (html: string) => {
+    const start = html.indexOf('<div class="paper">');
+    const end = html.indexOf('<button class="print-btn');
+    return start >= 0 && end > start ? html.slice(start, end) : '';
+  };
+  const papers = docs.map(paperOf).join('<div style="page-break-after:always;break-after:page;height:0"></div>');
+  const first = docs[0];
+  const start = first.indexOf('<div class="paper">');
+  const end = first.indexOf('<button class="print-btn');
+  if (start < 0 || end < 0) return first;
+  return first.slice(0, start) + papers + first.slice(end);
+}
+
+export interface SplitRecordData {
+  restaurantName: string;
+  restaurantAddress?: string;
+  restaurantPhone?: string;
+  /** The main bill (status 'split'), kept unchanged. */
+  parent: any;
+  /** Its splits, A, B, C... */
+  children: any[];
+}
+
+/**
+ * The main bill of a split, for the restobar's records. Clearly marked as not
+ * a receipt: customers get their own split receipts.
+ */
+export function buildSplitRecordHtml(data: SplitRecordData, printerWidth: '58mm' | '80mm' = getPrinterWidth()): string {
+  const { parent, children } = data;
+  const fmt = (v: number) => 'RWF ' + Math.round(Number(v) || 0).toLocaleString('en-US');
+  const narrow = printerWidth === '58mm';
+  const itemsOf = (o: any): any[] => {
+    const raw = typeof o?.items === 'string' ? (() => { try { return JSON.parse(o.items); } catch { return []; } })() : o?.items;
+    return Array.isArray(raw) ? raw : [];
+  };
+  const nameOf = (i: any) => i.menuItemName || i.menu_item_name || i.menuItem?.name || i.name || 'Item';
+  const lineTotal = (i: any) => Number(i.totalPrice ?? i.total_price ?? 0) || 0;
+  const isPaid = (o: any) => ['confirmed', 'paid'].includes(String(o?.payment_status ?? o?.paymentStatus ?? '').toLowerCase());
+  const when = (v: any) => (v ? formatDateTime(v) : '');
+
+  const parentItems = itemsOf(parent).filter((i) => i?.status !== 'cancelled');
+  const discount = Number(parent.manual_discount ?? 0) || 0;
+  const parentNumber = parent.order_number || parent.orderNumber || parent.id;
+  const sumOfSplits = children.reduce((s, c) => s + (Number(c.total) || 0), 0);
+  const balanced = Math.round(sumOfSplits) === Math.round(Number(parent.total) || 0);
+  const allPaid = children.length > 0 && children.every(isPaid);
+
+  const itemRows = parentItems.map((i) => `
+    <tr><td class="qty">${Number(i.quantity) || 0}&times;</td><td class="name">${escapeHtml(nameOf(i))}</td><td class="price">${fmt(lineTotal(i))}</td></tr>`).join('');
+
+  const splitBlocks = children.map((c) => {
+    const items = itemsOf(c).filter((i) => i?.status !== 'cancelled');
+    const breakdown = Array.isArray(c.payment_breakdown) ? c.payment_breakdown : [];
+    const method = breakdown.length > 0
+      ? breakdown.map((p: any) => `${escapeHtml(p.method)} ${fmt(p.amount)}`).join(' + ')
+      : '';
+    return `
+    <div class="split">
+      <div class="row strong"><span>Split ${escapeHtml(c.split_label)}${c.split_guest ? ` &middot; ${escapeHtml(c.split_guest)}` : ''}</span><span>${fmt(c.total)}</span></div>
+      <div class="small">#${escapeHtml(c.order_number || c.id)}</div>
+      ${items.map((i) => `<div class="row small"><span>${Number(i.quantity) || 0}&times; ${escapeHtml(nameOf(i))}</span><span>${fmt(lineTotal(i))}</span></div>`).join('')}
+      ${Number(c.manual_discount) > 0 ? `<div class="row small"><span>Discount share</span><span>-${fmt(c.manual_discount)}</span></div>` : ''}
+      <div class="row small"><span>Status</span><span>${isPaid(c) ? 'PAID' : 'UNPAID'}</span></div>
+      ${method ? `<div class="small">${method}</div>` : ''}
+      ${isPaid(c) && c.payment_confirmed_by_name ? `<div class="small">Confirmed by ${escapeHtml(c.payment_confirmed_by_name)} ${when(c.payment_confirmed_at)}</div>` : ''}
+      ${c.ebm_rcpt_no ? `<div class="small">EBM receipt ${escapeHtml(c.ebm_rcpt_no)}</div>` : ''}
+    </div>`;
+  }).join('');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Main bill #${escapeHtml(parentNumber)} - record copy</title>
+  <style>
+    @page { size: ${printerWidth} auto; margin: 0 ${narrow ? '5mm' : '4mm'}; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; font-weight: 900 !important; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: ${narrow ? '7.5pt' : '9pt'}; color: #000; line-height: 1.4; word-break: break-word; }
+    @media screen {
+      body { background: #c8c8c8; display: flex; flex-direction: column; align-items: center; padding: 20px 12px 40px; }
+      .paper { background: #fff; width: ${narrow ? '48mm' : '72mm'}; padding: 6mm 3mm 10mm; box-shadow: 0 3px 16px rgba(0,0,0,.22); }
+    }
+    @media print { html, body { background: #fff; } .paper { padding: 3mm 2mm 14mm; } .no-print { display: none !important; } }
+    .hdr { text-align: center; }
+    .brand { font-size: ${narrow ? '10pt' : '12pt'}; text-transform: uppercase; }
+    .addr { font-size: ${narrow ? '7pt' : '8pt'}; }
+    .stamp { margin: 6px 0; padding: 4px; border: 2px solid #000; text-align: center; font-size: ${narrow ? '8pt' : '10pt'}; letter-spacing: 0.5px; }
+    .solid { border: none; border-top: 2px solid #000; margin: 6px 0; }
+    .dashed { border: none; border-top: 1.5px dashed #000; margin: 5px 0; }
+    .row { display: flex; justify-content: space-between; gap: 6px; }
+    .small { font-size: ${narrow ? '6.5pt' : '7.5pt'}; }
+    .strong { font-size: ${narrow ? '8pt' : '9.5pt'}; }
+    .items { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .items td { padding: 2px 0; vertical-align: top; border-bottom: 1px dotted #000; }
+    .items .qty { width: 12%; } .items .name { width: 58%; } .items .price { width: 30%; text-align: right; white-space: nowrap; }
+    .split { padding: 4px 0; border-bottom: 1.5px dashed #000; }
+    .print-btn { margin-top: 12px; padding: 7px 24px; background: #111; color: #fff; border: none; border-radius: 3px; cursor: pointer; }
+  </style>
+</head>
+<body>
+<div class="paper">
+  <div class="hdr">
+    <div class="brand">${escapeHtml(data.restaurantName)}</div>
+    <div class="addr">${escapeHtml(data.restaurantAddress || '')}${data.restaurantPhone ? `<br>${escapeHtml(data.restaurantPhone)}` : ''}</div>
+  </div>
+  <div class="stamp">RECORD COPY &mdash; NOT A RECEIPT</div>
+
+  <div class="row"><span>Main bill</span><span>#${escapeHtml(parentNumber)}</span></div>
+  ${parent.table_number ? `<div class="row"><span>Table</span><span>${escapeHtml(parent.table_number)}</span></div>` : ''}
+  <div class="row"><span>Ordered</span><span>${when(parent.created_at ?? parent.createdAt)}</span></div>
+
+  <hr class="dashed">
+  <table class="items"><tbody>${itemRows}</tbody></table>
+  ${discount > 0 ? `<div class="row"><span>Discount${parent.discount_approved_by_name ? ` (by ${escapeHtml(parent.discount_approved_by_name)})` : ''}</span><span>-${fmt(discount)}</span></div>` : ''}
+  <div class="row strong"><span>BILL TOTAL</span><span>${fmt(parent.total)}</span></div>
+
+  <hr class="solid">
+  <div class="small">Split into ${children.length} bills${parent.split_requested_by_name ? ` &middot; set up by ${escapeHtml(parent.split_requested_by_name)}` : ''}</div>
+  <div class="small">Approved by ${escapeHtml(parent.split_approved_by_name || 'manager')} ${when(parent.split_at)}</div>
+  <hr class="dashed">
+  ${splitBlocks}
+
+  <div class="row strong" style="margin-top:4px"><span>Splits total</span><span>${fmt(sumOfSplits)}</span></div>
+  <div class="small">${balanced ? 'Matches the bill total' : `Does NOT match the bill total (${fmt(parent.total)})`}</div>
+  <div class="small" style="margin-top:4px">${allPaid ? 'Settled via split bill' : `${children.filter(isPaid).length} of ${children.length} splits paid`}</div>
+  <hr class="solid">
+  <div class="small" style="text-align:center">Printed ${formatDateTime(new Date())} &middot; Powered by SERVV</div>
+</div>
+<button class="print-btn no-print" onclick="window.print()">Print record copy</button>
+<script>
+  if (window.opener || window.name === 'receipt_print') {
+    setTimeout(function() {
+      window.print();
+      window.addEventListener('afterprint', function() { setTimeout(function() { window.close(); }, 300); });
+    }, 500);
+  }
+<\/script>
 </body>
 </html>`;
 }

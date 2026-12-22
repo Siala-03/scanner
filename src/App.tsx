@@ -76,6 +76,7 @@ import { fetchRestaurantPublic, fetchReceiptSettings, type OutletType } from './
 import type { RestaurantReceiptSettings } from './api/restaurants';
 import { usePullToRefresh } from './hooks/usePullToRefresh';
 import { isPaidSale, mgtAmount, revenueAmount } from './utils/payments';
+import { countsAsOrder } from './utils/splitBill';
 
 // ── Lazy-loaded pages — each role only downloads its own bundle ───────────────
 const CustomerApp              = lazyWithReload(() => import('./pages/customer/CustomerApp').then(m => ({ default: m.CustomerApp })));
@@ -108,6 +109,7 @@ const SchedulingPage           = lazyWithReload(() => import('./pages/manager/Sc
 const ReviewsPage              = lazyWithReload(() => import('./pages/manager/ReviewsPage').then(m => ({ default: m.ReviewsPage })));
 const ExpenseApproval          = lazyWithReload(() => import('./components/manager/ExpenseApproval'));
 const OrderCancellationRequestsPanel = lazyWithReload(() => import('./components/manager/OrderCancellationRequestsPanel').then(m => ({ default: m.OrderCancellationRequestsPanel })));
+const SplitRequestsPanel       = lazyWithReload(() => import('./components/manager/SplitRequestsPanel').then(m => ({ default: m.SplitRequestsPanel })));
 const InventoryManagement      = lazyWithReload(() => import('./pages/shared/InventoryManagement').then(m => ({ default: m.InventoryManagement })));
 const StaffOrderPage           = lazyWithReload(() => import('./pages/shared/StaffOrderPage').then(m => ({ default: m.StaffOrderPage })));
 const RestaurantSettings       = lazyWithReload(() => import('./pages/manager/RestaurantSettings').then(m => ({ default: m.RestaurantSettings })));
@@ -151,7 +153,7 @@ const MANAGER_NAV_GROUPS: Array<{
       { id: 'analytics', label: 'Analytics' },
       { id: 'reports', label: 'Reports' },
       { id: 'expenses', label: 'Expenses' },
-      { id: 'payment-cancellations', label: 'Cancellation Requests' },
+      { id: 'payment-cancellations', label: 'Cancellation & Split Requests' },
       { id: 'credit', label: 'Credit' },
     ],
   },
@@ -360,7 +362,7 @@ export function App() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   // Sales count on the day they were ordered; cancelled orders never count.
-  const placedToday = orders.filter((order) => order.status !== 'cancelled' && isSameDay(order.createdAt, today));
+  const placedToday = orders.filter((order) => countsAsOrder(order) && isSameDay(order.createdAt, today));
   const managerTotalOrders = placedToday.length;
   const managerServedOrders = orders.filter(
     (order) =>
@@ -374,7 +376,7 @@ export function App() {
 
   // Payment pending / confirmed counts (all time, for dashboard cards)
   const pendingPaymentOrders = orders.filter(
-    (order) => !isPaymentConfirmed(order) && order.status !== 'cancelled'
+    (order) => !isPaymentConfirmed(order) && countsAsOrder(order)
   );
   const confirmedPaymentOrders = orders.filter(isPaymentConfirmed);
   const pendingPaymentTotal = pendingPaymentOrders.reduce((s, o) => s + (typeof o.total === 'number' ? o.total : 0), 0);
@@ -962,7 +964,7 @@ export function App() {
               className="relative"
             >
               Payments
-              {orders.filter((o: any) => (o.paymentStatus ?? o.payment_status) !== 'confirmed' && o.status !== 'cancelled').length > 0 && (
+              {orders.filter((o: any) => (o.paymentStatus ?? o.payment_status) !== 'confirmed' && countsAsOrder(o)).length > 0 && (
                 <span className="absolute -top-1 -right-1 w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
               )}
             </Button>
@@ -1203,6 +1205,13 @@ export function App() {
               />
             )}
             {managerPage === 'expenses' && <ExpenseApproval />}
+            {managerPage === 'payment-cancellations' && (
+              <SplitRequestsPanel
+                restaurantId={authUser?.restaurantId || localStorage.getItem('restaurantId') || undefined}
+                managerId={authUser?.id}
+                managerName={authUser?.name}
+              />
+            )}
             {managerPage === 'payment-cancellations' && (
               <OrderCancellationRequestsPanel
                 restaurantId={authUser?.restaurantId || localStorage.getItem('restaurantId') || undefined}

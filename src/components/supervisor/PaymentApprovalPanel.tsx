@@ -18,6 +18,10 @@ import { getCreditAccounts, createCreditAccount, addCreditCharge } from '../../a
 import type { CustomerCreditAccount } from '../../types/credit';
 import { DiscountModal } from './DiscountModal';
 import { liveItems } from '../../utils/orderItems';
+import { SplitBillModal, ManagerPinFields, canSplitOrder } from './SplitBillModal';
+import { fetchSplitRequests, fetchSplitFamily, unsplitOrder } from '../../api/splitBills';
+import { buildCombinedReceiptsHtml, buildSplitRecordHtml } from '../../utils/receipt';
+import { isSplitChild, splitCaption } from '../../utils/splitBill';
 
 interface Order {
   id: string;
@@ -133,7 +137,8 @@ function filterPending(allOrders: any[]): any[] {
   return allOrders.filter((o) => {
     const ps = o.paymentStatus ?? o.payment_status;
     const st = o.status;
-    return ps !== 'confirmed' && ps !== 'paid' && st !== 'cancelled';
+    // The main bill of a split is a record only; its splits are paid instead.
+    return ps !== 'confirmed' && ps !== 'paid' && st !== 'cancelled' && st !== 'split';
   });
 }
 
@@ -147,6 +152,15 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
   // Managers who can approve a discount with their PIN
   const [approvers,    setApprovers]    = useState<{ id: string; name: string }[]>([]);
   const [discountOrder, setDiscountOrder] = useState<Order | null>(null);
+  // Split bills: the bill being split, bills locked by a split waiting for a
+  // manager, and the split whose undo is being approved.
+  const [splitTarget,  setSplitTarget]  = useState<Order | null>(null);
+  const [pendingSplitRequests, setPendingSplitRequests] = useState<Set<string>>(new Set());
+  const [undoTarget,   setUndoTarget]   = useState<Order | null>(null);
+  const [undoManagerId, setUndoManagerId] = useState('');
+  const [undoPin,      setUndoPin]      = useState('');
+  const [undoError,    setUndoError]    = useState('');
+  const [undoBusy,     setUndoBusy]     = useState(false);
   const [loading,      setLoading]      = useState(!externalOrders);
   const [confirming,   setConfirming]   = useState<string | null>(null);
   const [cancelling,   setCancelling]   = useState<string | null>(null);
@@ -228,6 +242,12 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
 
   const loadPendingOrders = useCallback(async () => {
     if (!restaurantId) return;
+
+    // Bills with a split waiting for a manager are locked (non-fatal if the
+    // split-bill migration hasn't been run yet).
+    fetchSplitRequests('pending', restaurantId)
+      .then((r) => setPendingSplitRequests(new Set(r.map((x) => x.order_id))))
+      .catch(() => { /* non-fatal */ });
 
     // When parent supplies orders, only refresh cancellation requests.
     if (externalOrders !== undefined) {
@@ -421,7 +441,94 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
     }
   };
 
-  // ── Split helpers ────────────────────────────────────────────────────────
+  // ── Split bills ────────────────────────────────────────────────────────────
+
+  /** Receipt data for one split: its own items and total, paid or not yet. */
+  const splitReceiptData = (order: any) => {
+    const paid = ['confirmed', 'paid'].includes(String(order.payment_status ?? order.paymentStatus ?? '').toLowerCase());
+    const breakdown = Array.isArray(order.payment_breakdown) ? order.payment_breakdown : [];
+    return orderToReceiptData(order, {
+      restaurantName: restaurantName || 'Company',
+      restaurantAddress: restaurantInfo?.address || '',
+      restaurantPhone: restaurantInfo?.phone || '',
+      restaurantEmail: restaurantInfo?.email || '',
+      restaurantLogo: restaurantInfo?.logo,
+      restaurantCity: restaurantInfo?.city,
+      restaurantCountry: restaurantInfo?.country,
+      restaurantMomoCode: restaurantInfo?.momoCode,
+      taxRate: 0,
+      serverName: getWaiterName(order) ?? undefined,
+      orderType: 'dine-in',
+      paymentStatus: paid ? 'paid' : 'pending',
+      payments: paid
+        ? breakdown.map((p: any) => ({ method: p.method, amount: Number(p.amount) || 0, reference: p.reference }))
+        : [],
+    });
+  };
+
+  /** Print one or more split bills in a single print job, one page each. */
+  const printSplits = (children: any[]) => {
+    if (children.length === 0) return;
+    try {
+      printReceipt(buildCombinedReceiptsHtml(children.map(splitReceiptData)));
+    } catch {
+      alert('Could not open print window. Please allow pop-ups.');
+    }
+  };
+
+  /** Print every split of the bill this split belongs to. */
+  const handlePrintAllSplits = async (order: Order) => {
+    try {
+      const { children } = await fetchSplitFamily(order.id);
+      printSplits(children);
+    } catch (err: any) {
+      alert(err?.message || 'Could not load the split bills.');
+    }
+  };
+
+  /** The main bill, marked as a record copy, with every split and its payment. */
+  const handlePrintRecordCopy = async (order: Order) => {
+    try {
+      const { parent, children } = await fetchSplitFamily(order.id);
+      printReceipt(buildSplitRecordHtml({
+        restaurantName: restaurantName || 'Company',
+        restaurantAddress: [restaurantInfo?.address, restaurantInfo?.city].filter(Boolean).join(', '),
+        restaurantPhone: restaurantInfo?.phone,
+        parent,
+        children,
+      }));
+    } catch (err: any) {
+      alert(err?.message || 'Could not print the record copy.');
+    }
+  };
+
+  const openUndo = (order: Order) => {
+    setUndoTarget(order);
+    setUndoManagerId(approvers.length === 1 ? approvers[0].id : '');
+    setUndoPin('');
+    setUndoError('');
+  };
+
+  const handleUndoSplit = async () => {
+    const order = undoTarget as any;
+    if (!order) return;
+    setUndoError('');
+    if (!undoManagerId) return setUndoError('Choose the approving manager.');
+    if (!/^\d{4}$/.test(undoPin)) return setUndoError('Enter the manager’s 4-digit PIN.');
+    setUndoBusy(true);
+    try {
+      await unsplitOrder(order.split_parent_id, { managerId: undoManagerId, pin: undoPin });
+      setUndoTarget(null);
+      loadPendingOrders();
+    } catch (err: any) {
+      setUndoPin('');
+      setUndoError(err?.message || 'Could not undo the split.');
+    } finally {
+      setUndoBusy(false);
+    }
+  };
+
+  // ── Payment-method split helpers (one bill paid with several methods) ───────
 
   const patchSplits = (orderId: string, fn: (prev: SplitEntry[]) => SplitEntry[]) => {
     setSplitsMap((prev) => ({ ...prev, [orderId]: fn(getSplits(prev, orderId)) }));
@@ -623,8 +730,11 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
             const creditSel = creditSelMap[order.id] ?? emptyCreditSelection();
             const mgtEntry = splits.find((s) => s.code === MGT_CODE);
             const mgtNameMissing = !!mgtEntry && !mgtEntry.momoRef.trim();
-            const canConfirm = valid && !momoRefMissing && !creditIssue && !mgtNameMissing;
             const cancellationRequested = pendingCancelRequests.has(order.id);
+            const splitChild = isSplitChild(order);
+            const splitLocked = pendingSplitRequests.has(order.id);
+            const canConfirm = valid && !momoRefMissing && !creditIssue && !mgtNameMissing && !splitLocked;
+            const showSplit = !splitChild && !splitLocked && !cancellationRequested && canSplitOrder(order);
 
             return (
               <div
@@ -643,6 +753,13 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
                     <p className="font-semibold text-slate-100 text-sm">{getOrderLabel(order)}</p>
                     {(order.customerName || order.customer_name) && (
                       <p className="text-xs text-slate-400 mt-0.5">{order.customerName ?? order.customer_name}</p>
+                    )}
+                    {splitChild && (
+                      <p className="mt-1 inline-flex items-center gap-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-300">
+                        {splitCaption(order)}
+                        {(order as any).split_guest ? ` · ${(order as any).split_guest}` : ''}
+                        {(order as any).split_parent_number ? ` · main bill #${(order as any).split_parent_number}` : ''}
+                      </p>
                     )}
                   </div>
                   <span className={`text-xs px-2 py-0.5 rounded-full border font-medium ${statusColor[order.status] ?? 'bg-slate-700 text-slate-300 border-slate-600'}`}>
@@ -888,11 +1005,47 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
                       </button>
                       <button
                         onClick={() => setDiscountOrder(order)}
-                        className="flex-1 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-purple-200 text-sm font-medium transition-colors"
+                        disabled={splitLocked}
+                        className="flex-1 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed text-purple-200 text-sm font-medium transition-colors"
                       >
                         Discount
                       </button>
+                      {showSplit && (
+                        <button
+                          onClick={() => setSplitTarget(order)}
+                          className="flex-1 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-indigo-200 text-sm font-medium transition-colors"
+                        >
+                          Split
+                        </button>
+                      )}
                     </div>
+                    {splitChild && (
+                      <div className="flex gap-2 mb-2">
+                        <button
+                          onClick={() => void handlePrintAllSplits(order)}
+                          className="flex-1 py-1.5 rounded-lg border border-slate-600 hover:bg-slate-700 text-slate-300 text-xs transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <PrinterIcon className="w-3 h-3" /> All bills
+                        </button>
+                        <button
+                          onClick={() => void handlePrintRecordCopy(order)}
+                          className="flex-1 py-1.5 rounded-lg border border-slate-600 hover:bg-slate-700 text-slate-300 text-xs transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <PrinterIcon className="w-3 h-3" /> Record copy
+                        </button>
+                        <button
+                          onClick={() => openUndo(order)}
+                          className="flex-1 py-1.5 rounded-lg border border-slate-600 hover:bg-slate-700 text-slate-300 text-xs transition-colors"
+                        >
+                          Undo split
+                        </button>
+                      </div>
+                    )}
+                    {splitLocked && (
+                      <p className="flex items-center justify-center gap-1.5 text-xs text-amber-300 mb-2">
+                        <ClockIcon className="w-3 h-3" /> Split waiting for manager approval
+                      </p>
+                    )}
                     <button
                       onClick={() => handleConfirm(order)}
                       disabled={busy || cancelling === order.id || !canConfirm}
@@ -912,7 +1065,7 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
                     )}
                     <button
                       onClick={() => handleCancel(order)}
-                      disabled={busy || cancelling === order.id || cancellationRequested}
+                      disabled={busy || cancelling === order.id || cancellationRequested || splitLocked}
                       className="w-full mt-2 py-1.5 rounded-lg border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed text-red-400 text-xs font-medium transition-colors flex items-center justify-center gap-1.5"
                     >
                       {cancelling === order.id ? (
@@ -958,6 +1111,58 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
             setDiscountOrder(null);
           }}
         />
+      )}
+
+      {splitTarget && (
+        <SplitBillModal
+          order={splitTarget}
+          orderLabel={getOrderLabel(splitTarget)}
+          managers={approvers}
+          staffId={staffId}
+          staffName={staffName}
+          onPrintSplits={printSplits}
+          onDone={({ split }) => {
+            if (!split) setPendingSplitRequests((prev) => new Set(prev).add(splitTarget.id));
+            loadPendingOrders();
+          }}
+          onClose={() => setSplitTarget(null)}
+        />
+      )}
+
+      {undoTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setUndoTarget(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm space-y-3 rounded-2xl border border-slate-700 bg-slate-800 p-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="text-lg font-semibold text-white">Undo split</h3>
+                <p className="text-xs text-slate-400">
+                  Main bill #{(undoTarget as any).split_parent_number ?? ''} goes back to one bill. Only possible while no split is paid.
+                </p>
+              </div>
+              <button onClick={() => setUndoTarget(null)} className="text-slate-400 hover:text-white" aria-label="Close">
+                <XIcon className="w-5 h-5" />
+              </button>
+            </div>
+            <ManagerPinFields
+              managers={approvers}
+              managerId={undoManagerId}
+              pin={undoPin}
+              onManagerChange={(id) => { setUndoManagerId(id); setUndoPin(''); }}
+              onPinChange={setUndoPin}
+            />
+            {undoError && <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{undoError}</div>}
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setUndoTarget(null)} className="rounded-lg bg-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-600">Cancel</button>
+              <button
+                onClick={() => void handleUndoSplit()}
+                disabled={undoBusy}
+                className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+              >
+                {undoBusy ? 'Working…' : 'Undo split'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {voidTarget && (

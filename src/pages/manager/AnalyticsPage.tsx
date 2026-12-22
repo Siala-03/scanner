@@ -11,6 +11,7 @@ import { formatPrice } from '../../utils/currency';
 import { SectionConfigModal } from '../../components/manager/SectionConfigModal';
 import type { SectionGroup } from '../../components/manager/SectionConfigModal';
 import { isPaidSale, itemGross, itemRevenueScale, mgtAmount, revenueAmount } from '../../utils/payments';
+import { countsAsOrder } from '../../utils/splitBill';
 
 // ─── Section defaults (first-time seed) ──────────────────────────────────────
 
@@ -212,7 +213,7 @@ export function AnalyticsPage() {
     const periodCustomers = new Set<string>();
 
     filteredOrders.forEach((o) => {
-      if (o.status === 'cancelled') return; // cancelled orders aren't sales or orders
+      if (!countsAsOrder(o)) return; // cancelled orders and split main bills aren't sales or orders
       orderCount += 1;
       if (isConfirmed(o)) {
         paidCount += 1;
@@ -251,7 +252,7 @@ export function AnalyticsPage() {
         let revenue = 0, cnt = 0;
         filteredOrders.forEach((o) => {
           const d = parseOrderDate(o);
-          if (!d || d.getHours() !== hour || o.status === 'cancelled') return;
+          if (!d || d.getHours() !== hour || !countsAsOrder(o)) return;
           cnt++;
           if (isConfirmed(o)) revenue += revenueAmount(o);
         });
@@ -272,7 +273,7 @@ export function AnalyticsPage() {
         return {
           label: day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
           revenue: bucket.filter(isConfirmed).reduce((s, o) => s + revenueAmount(o), 0),
-          orders: bucket.filter((o) => o.status !== 'cancelled').length,
+          orders: bucket.filter(countsAsOrder).length,
         };
       });
     }
@@ -302,7 +303,7 @@ export function AnalyticsPage() {
       rows.push({
         label,
         revenue: bucket.filter(isConfirmed).reduce((sum, o) => sum + revenueAmount(o), 0),
-        orders: bucket.filter((o) => o.status !== 'cancelled').length,
+        orders: bucket.filter(countsAsOrder).length,
       });
 
       cursor.setDate(cursor.getDate() + step);

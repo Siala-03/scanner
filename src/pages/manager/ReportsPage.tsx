@@ -9,6 +9,7 @@ import {
   XCircleIcon, ReceiptIcon, FileTextIcon, ChevronDownIcon, BriefcaseIcon, TagIcon,
 } from 'lucide-react';
 import { isPaidSale, itemGross, itemRevenueScale, mgtAmount, revenueAmount } from '../../utils/payments';
+import { countsAsOrder } from '../../utils/splitBill';
 import { fetchOrdersByDateRange } from '../../api/orders';
 import { fetchExpenses, fetchExpenseCategories } from '../../api/expenses';
 import { fetchWaiters } from '../../api/staff';
@@ -269,7 +270,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
     // Management consumption (Mgt payments) is not revenue; it's reported on its own.
     let confirmedRevenue = 0, unconfirmedRevenue = 0, orderCount = 0, paidCount = 0, mgtConsumption = 0, discounts = 0;
     filteredOrders.forEach((o) => {
-      if (o.status === 'cancelled') return; // not an order or a sale
+      if (!countsAsOrder(o)) return; // not an order or a sale (cancelled, or the main bill of a split)
       orderCount++;
       if (isConfirmed(o)) {
         paidCount++;
@@ -296,7 +297,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
   const priorMetrics = useMemo(() => {
     let confirmedRevenue = 0, unconfirmedRevenue = 0, orderCount = 0, paidCount = 0;
     filteredPriorOrders.forEach((o) => {
-      if (o.status === 'cancelled') return;
+      if (!countsAsOrder(o)) return;
       orderCount++;
       if (isConfirmed(o)) { paidCount++; confirmedRevenue += revenueAmount(o); }
       else if (o.status !== 'cancelled') { unconfirmedRevenue += o.total ?? 0; }
@@ -327,7 +328,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
         const s = new Date(day); s.setHours(0, 0, 0, 0);
         const e = new Date(day); e.setHours(23, 59, 59, 999);
         const bucket = filteredOrders.filter((o) => { const d = parseOrderDate(o); return d ? d >= s && d <= e : false; });
-        return { label: day.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' }), revenue: bucket.filter(isConfirmed).reduce((sum, o) => sum + revenueAmount(o), 0), orders: bucket.filter((o) => o.status !== 'cancelled').length };
+        return { label: day.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' }), revenue: bucket.filter(isConfirmed).reduce((sum, o) => sum + revenueAmount(o), 0), orders: bucket.filter(countsAsOrder).length };
       });
     }
     const rangeDays = Math.ceil((periodWindow.end.getTime() - periodWindow.start.getTime()) / 86_400_000);
@@ -339,7 +340,7 @@ export function ReportsPage({ restaurantName = '' }: { restaurantName?: string }
       const e = new Date(cursor); e.setDate(e.getDate() + step - 1); e.setHours(23, 59, 59, 999);
       if (e > periodWindow.end) e.setTime(periodWindow.end.getTime());
       const bucket = filteredOrders.filter((o) => { const d = parseOrderDate(o); return d ? d >= s && d <= e : false; });
-      rows.push({ label: s.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), revenue: bucket.filter(isConfirmed).reduce((sum, o) => sum + revenueAmount(o), 0), orders: bucket.filter((o) => o.status !== 'cancelled').length });
+      rows.push({ label: s.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), revenue: bucket.filter(isConfirmed).reduce((sum, o) => sum + revenueAmount(o), 0), orders: bucket.filter(countsAsOrder).length });
       cursor.setDate(cursor.getDate() + step);
     }
     return rows;

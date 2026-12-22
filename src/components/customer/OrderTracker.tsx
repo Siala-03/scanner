@@ -41,7 +41,8 @@ const statusToStep: Record<OrderStatus, number> = {
   preparing: 1,
   ready: 2,
   served: 3,
-  cancelled: -1
+  cancelled: -1,
+  split: 3 // the bill was split; the food was already ordered
 };
 export function OrderTracker({
   status,

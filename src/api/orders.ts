@@ -128,19 +128,20 @@ export async function fetchUnpaidOrders(restaurantId?: string): Promise<Order[]>
 
   // Filter on the server so we never hit the 1000-row Supabase default limit.
   // Only orders that are not confirmed/paid and not cancelled are returned.
+  // The main bill of a split is a record only: its splits are paid instead.
   const { data, error } = await db
     .from('orders')
     .select('*')
     .eq('restaurant_id', restaurant)
     .not('payment_status', 'in', '("confirmed","paid")')
-    .neq('status', 'cancelled')
+    .not('status', 'in', '("cancelled","split")')
     .order('created_at', { ascending: false });
 
   if (error) {
     console.warn('[fetchUnpaidOrders] Query failed, falling back to fetchOrders:', error.message);
     const all = await fetchOrders('all', restaurant);
     return all.filter((o: any) =>
-      o.payment_status !== 'confirmed' && o.payment_status !== 'paid' && o.status !== 'cancelled'
+      o.payment_status !== 'confirmed' && o.payment_status !== 'paid' && o.status !== 'cancelled' && o.status !== 'split'
     );
   }
 
@@ -200,7 +201,7 @@ async function fetchAllOrderRows(
 export async function fetchUnpaidTotals(restaurantId?: string): Promise<{ count: number; total: number }> {
   const rows = await fetchAllOrderRows(
     'total',
-    (q) => q.not('payment_status', 'in', '("confirmed","paid")').neq('status', 'cancelled'),
+    (q) => q.not('payment_status', 'in', '("confirmed","paid")').not('status', 'in', '("cancelled","split")'),
     restaurantId,
   );
   return { count: rows.length, total: rows.reduce((s, r) => s + (Number(r.total) || 0), 0) };
@@ -323,9 +324,10 @@ export async function findMergeableOpenOrder(
     return null;
   }
 
+  // Never add items to one guest's split of a split bill.
   const target = data.find((row: any) => {
     const paymentStatus = String(row?.payment_status ?? row?.paymentStatus ?? 'unpaid').toLowerCase();
-    return paymentStatus !== 'confirmed' && paymentStatus !== 'paid';
+    return paymentStatus !== 'confirmed' && paymentStatus !== 'paid' && !row?.split_parent_id;
   });
 
   return (target ?? null) as Order | null;
@@ -342,7 +344,7 @@ async function fetchOpenOrderById(orderId: string, restaurantId?: string): Promi
   );
   if (error || !data) return null;
   const paymentStatus = String(data.payment_status ?? data.paymentStatus ?? 'unpaid').toLowerCase();
-  const open = MERGEABLE_ORDER_STATUSES.includes(data.status) && paymentStatus !== 'confirmed' && paymentStatus !== 'paid';
+  const open = MERGEABLE_ORDER_STATUSES.includes(data.status) && paymentStatus !== 'confirmed' && paymentStatus !== 'paid' && !data.split_parent_id;
   return open ? (data as Order) : null;
 }
 

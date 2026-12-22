@@ -54,10 +54,12 @@ export const normalizeOrderPayload = (rawOrder: any): Order | undefined => {
     return Number.isNaN(date.getTime()) ? undefined : date;
   };
 
+  // A split bill keeps its letter: "ABC1234-A", not just "ABC1234".
+  const splitSuffix = rawOrder.split_parent_id && rawOrder.split_label ? `-${rawOrder.split_label}` : '';
   const normalizedOrderNumber = String(rawOrder.orderNumber ?? rawOrder.order_number ?? rawOrder.id ?? '')
     .trim()
     .slice(0, 7)
-    .toUpperCase();
+    .toUpperCase() + splitSuffix;
 
   return {
     ...rawOrder,
