@@ -25,4 +25,4 @@ A full-stack restaurant management application with real-time order tracking, in
 
 ## Deployment
 
-See [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md) for deployment instructions to Render and Vercel.
+See [DEPLOYMENT_GUIDE.md](./docs/notes/DEPLOYMENT_GUIDE.md) for deployment instructions to Render and Vercel.

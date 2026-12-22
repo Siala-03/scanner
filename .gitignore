@@ -28,3 +28,12 @@ dist-ssr
 backend/.env
 backend/.env.*
 !backend/.env.example
+
+# Build artifacts and local output
+*.tsbuildinfo
+dev-dist
+*_output*.txt
+build_*.txt
+
+# Local Claude Code settings
+.claude/settings.local.json
