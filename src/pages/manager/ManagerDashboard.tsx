@@ -2,6 +2,7 @@ import { useMemo, useEffect, useState, useCallback } from 'react';
 import { Button } from '../../components/ui/Button';
 import { MenuIcon, QrCodeIcon, ClockIcon, CheckCircleIcon, BellIcon, XIcon } from 'lucide-react';
 import { AIInsightsChat } from '../../components/manager/AIInsightsChat';
+import { StockAnalysis } from '../../components/manager/StockAnalysis';
 import { useInventoryData } from '../../hooks/useInventory';
 import { formatPrice } from '../../utils/currency';
 import { supabase } from '../../lib/supabase';
@@ -297,6 +298,9 @@ export function ManagerDashboard({ onNavigate, totalOrders, activeOrders, served
           </div>
         </div>
       </div>
+
+      {/* Stock analysis: every item whose stock changed in a period */}
+      <StockAnalysis inventory={inventory} />
 
       {/* AI Insights Chat */}
       <AIInsightsChat

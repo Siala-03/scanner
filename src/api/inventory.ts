@@ -1341,29 +1341,36 @@ export async function fetchMovements(filters?: {
 }
 
 /**
- * Every order and void stock movement between two times, newest first.
+ * Every stock movement between two times (optionally only some types), newest first.
  * Fetched in pages, so a long range is not cut off at the server's row limit.
  */
-export async function fetchOrderMovementsInRange(fromIso: string, toIso: string): Promise<StockMovement[]> {
+export async function fetchMovementsInRange(fromIso: string, toIso: string, types?: string[]): Promise<StockMovement[]> {
   const restaurantId = getRestaurantId();
   if (!restaurantId) return [];
   const PAGE = 1000;
   const all: StockMovement[] = [];
   for (let start = 0; start < 50_000; start += PAGE) {
-    const { data, error } = await supabase
+    let query = supabase
       .from('stock_movements')
       .select('*')
       .eq('restaurant_id', restaurantId)
-      .in('type', ['sale', 'return'])
       .gte('timestamp', fromIso)
-      .lte('timestamp', toIso)
+      .lte('timestamp', toIso);
+    if (types?.length) query = query.in('type', types);
+    const { data, error } = await query
       .order('timestamp', { ascending: false })
+      .order('id', { ascending: false })
       .range(start, start + PAGE - 1);
-    if (error) { console.error('fetchOrderMovementsInRange error:', error); break; }
+    if (error) { console.error('fetchMovementsInRange error:', error); break; }
     all.push(...(data || []).map(normalizeMovement));
     if (!data || data.length < PAGE) break;
   }
   return all;
+}
+
+/** Every order and void stock movement between two times, newest first. */
+export function fetchOrderMovementsInRange(fromIso: string, toIso: string): Promise<StockMovement[]> {
+  return fetchMovementsInRange(fromIso, toIso, ['sale', 'return']);
 }
 
 export interface OrderSummary {
