@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { hashPassword } from '../_shared/password.ts';
+import { authenticateOptional } from '../_shared/auth.ts';
 
 const db = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -9,15 +10,11 @@ const db = createClient(
 
 const AUTHORIZED_ROLES = ['superadmin', 'manager', 'supervisor'];
 
-async function verifyStaff(staffId: string | null) {
-  if (!staffId) return null;
-  const { data } = await db
-    .from('staff')
-    .select('id, role, restaurant_id')
-    .eq('id', staffId)
-    .single();
-  if (!data || !AUTHORIZED_ROLES.includes(data.role)) return null;
-  return data as { id: string; role: string; restaurant_id: string };
+/** The logged-in caller (proven by their session token), if they may manage staff. */
+async function verifyStaff(req: Request) {
+  const ctx = await authenticateOptional(req).catch(() => null);
+  if (!ctx || !AUTHORIZED_ROLES.includes(ctx.staffRole)) return null;
+  return { id: ctx.staffId, role: ctx.staffRole, restaurant_id: ctx.restaurantId };
 }
 
 Deno.serve(async (req) => {
@@ -25,7 +22,7 @@ Deno.serve(async (req) => {
     return new Response('ok', { headers: corsHeaders });
   }
 
-  const caller = await verifyStaff(req.headers.get('x-staff-id'));
+  const caller = await verifyStaff(req);
   if (!caller) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
       status: 401,

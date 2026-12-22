@@ -5,6 +5,7 @@ import { createOrder as createOrderService } from '../services/orderService.js';
 import { emitOrderUpdate } from '../socket.js';
 import { createVubaVubaOrder, updateVubaVubaOrderStatus } from '../services/vubaVubaService.js';
 import { toCamelCase } from '../utils/camelCase.js';
+import { callerStaffId } from '../utils/staffToken.js';
 import { notifyOrderReady } from '../services/notificationService.js';
 import { enqueueSalesFiscalizationJob } from '../services/ebmFiscalQueue.js';
 
@@ -123,7 +124,7 @@ router.get('/', async (req: Request, res: Response) => {
     // Resolve restaurantId: query param > auth header lookup > default
     let resolvedRestaurantId = restaurantId as string;
     if (!resolvedRestaurantId) {
-      const staffId = req.headers['x-staff-id'] as string;
+      const staffId = callerStaffId(req);
       if (staffId) {
         try {
           const staffResult = await pool.query('SELECT restaurant_id FROM staff WHERE id = $1', [staffId]);
