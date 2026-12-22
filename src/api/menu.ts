@@ -61,6 +61,9 @@ function toDbMenuItem(item: Partial<MenuItem> & Record<string, any>, restaurantI
     restaurant_id: restaurantId,
   };
   if (item.sku !== undefined) payload.sku = item.sku || null;
+  // Sent only once set, so saving still works where the column (migration 088) is not there yet.
+  const acc = item.is_accompaniment ?? item.isAccompaniment;
+  if (typeof acc === 'boolean') payload.is_accompaniment = acc;
   return payload;
 }
 
@@ -231,6 +234,7 @@ export async function updateMenuItem(id: string, updates: Partial<MenuItem> & { 
   if ((updates as any).imageUrl !== undefined) payload.image_url    = (updates as any).imageUrl;
   if (updates.requires_kitchen !== undefined) payload.requires_kitchen = updates.requires_kitchen;
   if ((updates as any).requiresKitchen !== undefined) payload.requires_kitchen = (updates as any).requiresKitchen;
+  if (typeof (updates as any).isAccompaniment === 'boolean') payload.is_accompaniment = (updates as any).isAccompaniment;
   if ((updates as any).prep_time !== undefined) payload.prep_time   = (updates as any).prep_time;
   if ((updates as any).prepTime  !== undefined) payload.prep_time   = (updates as any).prepTime;
   if (updates.sku !== undefined && canUseSku) payload.sku = updates.sku?.trim() || null;

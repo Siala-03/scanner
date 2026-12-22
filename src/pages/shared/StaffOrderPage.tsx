@@ -479,8 +479,10 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
           menuItemName: item.name,
           menuItem: item,
           quantity: 1,
-          unitPrice: item.price,
+          // Accompaniments are free on a table's first order and charged when added later.
+          unitPrice: item.isAccompaniment && !existingOrderForEntry ? 0 : item.price,
           notes: '',
+          ...(item.isAccompaniment ? { accompaniment: (existingOrderForEntry ? 'charged' : 'free') as AccompanimentMode } : {}),
         },
       ];
     });
@@ -512,6 +514,8 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
     [cart]
   );
   const cartCount = useMemo(() => cart.reduce((s, c) => s + c.quantity, 0), [cart]);
+  // Only restaurants that mark menu items as accompaniments see the choice on cart lines.
+  const accompanimentsEnabled = useMemo(() => menuItems.some((m) => m.isAccompaniment), [menuItems]);
 
   const getCartQty = (menuItemId: string) =>
     cart.find((c) => c.menuItemId === menuItemId)?.quantity ?? 0;
@@ -1569,6 +1573,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
             existingOrder={existingOrderForEntry}
             onUpdateQty={updateQty}
             onSetAccompaniment={setAccompaniment}
+            accompanimentsEnabled={accompanimentsEnabled}
             onNotesChange={setOrderNotes}
             onSelectedStaffIdChange={setSelectedStaffId}
             onSubmit={handleSubmit}
@@ -1609,6 +1614,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
               existingOrder={existingOrderForEntry}
               onUpdateQty={updateQty}
               onSetAccompaniment={setAccompaniment}
+              accompanimentsEnabled={accompanimentsEnabled}
               onNotesChange={setOrderNotes}
               onSelectedStaffIdChange={setSelectedStaffId}
               onSubmit={handleSubmit}
@@ -1690,6 +1696,7 @@ function CartPanel({
   existingOrder,
   onUpdateQty,
   onSetAccompaniment,
+  accompanimentsEnabled,
   onNotesChange,
   onSelectedStaffIdChange,
   onSubmit,
@@ -1715,6 +1722,7 @@ function CartPanel({
   existingOrder: { id: string; items: Order['items'] } | null;
   onUpdateQty: (id: string, delta: number) => void;
   onSetAccompaniment: (id: string, mode: AccompanimentMode | null) => void;
+  accompanimentsEnabled: boolean;
   onNotesChange: (v: string) => void;
   onSelectedStaffIdChange: (v: string) => void;
   onSubmit: () => void;
@@ -1796,6 +1804,7 @@ function CartPanel({
                   <p className="text-xs text-slate-400">
                     {entry.accompaniment === 'free' ? 'Accompaniment · free' : `${formatPrice(entry.unitPrice)} each`}
                   </p>
+                  {(accompanimentsEnabled || entry.accompaniment) && (
                   <div className="mt-1 inline-flex overflow-hidden rounded-md border border-slate-700 text-[10px] font-medium" title="Accompaniment">
                     {([
                       [null, 'Normal'],
@@ -1819,6 +1828,7 @@ function CartPanel({
                       );
                     })}
                   </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button

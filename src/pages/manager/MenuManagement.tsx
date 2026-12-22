@@ -283,6 +283,7 @@ export function MenuManagement() {
         isAvailable: itemData.isAvailable ?? true,
         isPopular: itemData.isPopular ?? false,
         requiresKitchen: itemData.requiresKitchen ?? true,
+        ...(itemData.isAccompaniment ? { isAccompaniment: true } : {}),
       };
       updatedItems = [newItem, ...menuItemsState];
     }

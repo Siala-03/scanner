@@ -78,6 +78,7 @@ const normalizeMenuItem = (item: any): MenuItem => ({
   isAvailable: item.is_available ?? item.isAvailable ?? true,
   isPopular: item.is_popular ?? item.isPopular ?? false,
   requiresKitchen: item.requires_kitchen ?? item.requiresKitchen,
+  isAccompaniment: item.is_accompaniment ?? item.isAccompaniment,
 });
 
 export function MenuProvider({ children }: { children: React.ReactNode }) {

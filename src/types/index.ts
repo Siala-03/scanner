@@ -41,6 +41,8 @@ export interface MenuItem {
   isAvailable: boolean;
   isPopular: boolean;
   requiresKitchen?: boolean; // true = food (goes to kitchen), false = bar only — hidden from customer menu
+  /** Served with other dishes: free on a table's first order, charged when added later (staff can change it). */
+  isAccompaniment?: boolean;
   modifiers?: ModifierGroup[];
 }
 

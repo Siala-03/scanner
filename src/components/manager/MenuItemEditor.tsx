@@ -65,6 +65,7 @@ export function MenuItemEditor({
     isAvailable: true,
     isPopular: false,
     requiresKitchen: true,
+    isAccompaniment: false,
   });
   const [modifierGroups, setModifierGroups] = useState<ModifierGroup[]>([]);
   // Who set or changed this item's price, newest first (audit trail)
@@ -94,6 +95,7 @@ export function MenuItemEditor({
         isAvailable: item.isAvailable ?? true,
         isPopular: item.isPopular ?? false,
         requiresKitchen: item.requiresKitchen ?? categoryRequiresKitchen(cat),
+        isAccompaniment: item.isAccompaniment ?? false,
       });
       setModifierGroups(item.modifiers ? JSON.parse(JSON.stringify(item.modifiers)) : []);
       setCategoryMode('existing');
@@ -109,6 +111,7 @@ export function MenuItemEditor({
         isAvailable: true,
         isPopular: false,
         requiresKitchen: true,
+        isAccompaniment: false,
       });
       setModifierGroups([]);
       setCategoryMode('existing');
@@ -167,6 +170,8 @@ export function MenuItemEditor({
       isAvailable: formData.isAvailable,
       isPopular: formData.isPopular,
       requiresKitchen: formData.requiresKitchen,
+      // Left out unless it is on or was already set, so menus without the column keep saving.
+      ...(formData.isAccompaniment || item?.isAccompaniment !== undefined ? { isAccompaniment: formData.isAccompaniment } : {}),
       modifiers: modifierGroups.filter(g => g.name.trim()),
     });
     onClose();
@@ -392,6 +397,17 @@ export function MenuItemEditor({
               }
               className="w-4 h-4 rounded border-slate-600 bg-slate-700 text-orange-500 focus:ring-orange-500" />
             <span className="text-slate-300">Requires Kitchen</span>
+          </label>
+
+          <label className="flex items-center gap-2 cursor-pointer" title="Free on a table's first order, charged when added later. Staff can change it per order.">
+            <input
+              type="checkbox"
+              checked={formData.isAccompaniment}
+              onChange={(e) =>
+                setFormData({ ...formData, isAccompaniment: e.target.checked })
+              }
+              className="w-4 h-4 rounded border-slate-600 bg-slate-700 text-emerald-500 focus:ring-emerald-500" />
+            <span className="text-slate-300">Accompaniment <span className="text-slate-500">(free on first order)</span></span>
           </label>
         </div>
 
