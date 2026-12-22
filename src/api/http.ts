@@ -68,7 +68,13 @@ export async function apiRequest<T>(
       headers.set('x-staff-id', staffId);
     }
     if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
+      if (url.includes('supabase.co')) {
+        // The Supabase gateway checks Authorization against the project's own
+        // keys, so it must stay the anon key; the functions read x-staff-token.
+        headers.set('x-staff-token', token);
+      } else {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
     }
   }
 
