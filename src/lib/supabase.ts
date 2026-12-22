@@ -30,63 +30,9 @@ if (typeof window !== 'undefined' && supabaseUrl) {
 // Base URL for Supabase Edge Functions (service key lives server-side in each function)
 const edgeFunctionsBase = `${supabaseUrl}/functions/v1`;
 
-// ── Staff session token ───────────────────────────────────────────────────────
-// staff-login issues a signed token (12 h) that proves who is calling to the
-// Edge Functions and the backend. It is renewed once less than half its life
-// is left, so a device in use all day stays signed in.
-
-function tokenTimes(token: string): { exp: number; iat: number } | null {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    if (typeof payload.exp !== 'number') return null;
-    return { exp: payload.exp * 1000, iat: typeof payload.iat === 'number' ? payload.iat * 1000 : 0 };
-  } catch {
-    return null;
-  }
-}
-
-let refreshing: Promise<string | null> | null = null;
-
-async function refreshStaffToken(token: string): Promise<string | null> {
-  try {
-    const res = await fetch(`${edgeFunctionsBase}/staff-login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${supabaseAnonKey}`,
-        'x-staff-token': token,
-      },
-      body: JSON.stringify({ action: 'refresh' }),
-    });
-    if (!res.ok) return null;
-    const { token: fresh } = await res.json();
-    if (typeof fresh === 'string' && fresh && localStorage.getItem('token') === token) {
-      localStorage.setItem('token', fresh);
-    }
-    return fresh || null;
-  } catch {
-    return null; // offline: keep using the current token while it lasts
-  }
-}
-
-/** The current staff session token, renewed first when it is past half its life; null when there is none or it has expired. */
-export async function getStaffToken(): Promise<string | null> {
-  if (typeof window === 'undefined') return null;
-  const token = localStorage.getItem('token');
-  if (!token) return null;
-  const times = tokenTimes(token);
-  if (!times || times.exp <= Date.now()) return null;
-  const { exp, iat } = times;
-  const halfLife = iat ? (exp - iat) / 2 : 4 * 60 * 60 * 1000;
-  if (exp - Date.now() > halfLife) return token;
-  if (!refreshing) refreshing = refreshStaffToken(token).finally(() => { refreshing = null; });
-  return (await refreshing) ?? token;
-}
-
 /**
- * Call a Supabase Edge Function. Attaches the anon key and, when signed in,
- * the staff session token that proves to the function who is calling.
+ * Call a Supabase Edge Function. Automatically attaches the anon key and,
+ * when available, the current staff ID for server-side identity verification.
  */
 export async function callEdgeFn(
   fnName: string,
@@ -110,11 +56,8 @@ export async function callEdgeFn(
     apikey: supabaseAnonKey,
     Authorization: `Bearer ${supabaseAnonKey}`,
   };
-  if (options.includeStaffHeader !== false) {
-    const token = await getStaffToken();
-    if (token) headers['x-staff-token'] = token;
-    // Still sent so functions keep working during the rollout (STAFF_AUTH_ALLOW_LEGACY); it proves nothing on its own.
-    if (staffId) headers['x-staff-id'] = staffId;
+  if (options.includeStaffHeader !== false && staffId) {
+    headers['x-staff-id'] = staffId;
   }
 
   const res = await fetch(url.toString(), {

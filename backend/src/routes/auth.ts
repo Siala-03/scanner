@@ -4,7 +4,6 @@ import bcrypt from 'bcryptjs';
 import { authenticate, AuthenticatedRequest } from '../middleware/auth.js';
 import { HttpError } from '../http.js';
 import { pool, withClient } from '../db.js';
-import { callerStaffId } from '../utils/staffToken.js';
 import pg from 'pg';
 
 export const authRouter = Router();
@@ -100,8 +99,8 @@ authRouter.post('/signup', async (req: AuthenticatedRequest, res: Response, next
   try {
     const body = SignUpSchema.parse(req.body);
     
-    // Who is asking: proven by their session token, not a staff id header.
-    const staffId = callerStaffId(req);
+    // Check if authentication header is present
+    const staffId = req.headers['x-staff-id'] as string;
     let isAuthenticated = false;
     
     if (staffId) {
@@ -123,13 +122,10 @@ authRouter.post('/signup', async (req: AuthenticatedRequest, res: Response, next
     }
     restaurantId = restaurantId || req.restaurantId || '';
 
-    // Without a login, only the first manager of a restaurant with no staff yet
-    // can register; otherwise anyone could add a manager to any restaurant.
+    // Allow any unauthenticated user to create a manager account (no superadmin required)
+    // Managers can self-register without authentication
     if (!isAuthenticated && body.role === 'manager') {
-      const existing = await pool.query('SELECT 1 FROM staff WHERE restaurant_id = $1 LIMIT 1', [restaurantId]);
-      if (existing.rowCount) {
-        throw new HttpError(403, 'Please log in as a manager to create an account');
-      }
+      // Proceed with manager signup without authentication
     } else if (!isAuthenticated) {
       throw new HttpError(403, 'Please authenticate as manager to create an account');
     } else {

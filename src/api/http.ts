@@ -1,5 +1,3 @@
-import { getStaffToken } from '../lib/supabase';
-
 export class ApiError extends Error {
   status: number;
   details?: unknown;
@@ -63,18 +61,14 @@ export async function apiRequest<T>(
       }
     }
 
-    const token = await getStaffToken();
+    const token = localStorage.getItem('token');
     if (staffId) {
       headers.set('x-staff-id', staffId);
     }
-    if (token) {
-      if (url.includes('supabase.co')) {
-        // The Supabase gateway checks Authorization against the project's own
-        // keys, so it must stay the anon key; the functions read x-staff-token.
-        headers.set('x-staff-token', token);
-      } else {
-        headers.set('Authorization', `Bearer ${token}`);
-      }
+    // Supabase's gateway only accepts its own keys in Authorization, so the
+    // anon key stays there for Edge Function calls.
+    if (token && !url.includes('supabase.co')) {
+      headers.set('Authorization', `Bearer ${token}`);
     }
   }
 

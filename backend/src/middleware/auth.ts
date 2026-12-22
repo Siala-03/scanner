@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { HttpError } from '../http.js';
 import { pool } from '../db.js';
-import { callerStaffId } from '../utils/staffToken.js';
 
 export interface AuthenticatedRequest extends Request {
   staffId?: string;
@@ -12,8 +11,7 @@ export interface AuthenticatedRequest extends Request {
 
 /**
  * Authentication middleware.
- * The caller is proven by their signed session token (see utils/staffToken),
- * then looked up in Supabase (where all staff data lives) for role and restaurant.
+ * Validates the x-staff-id header against Supabase (where all staff data lives).
  */
 export async function authenticate(
   req: AuthenticatedRequest,
@@ -21,10 +19,10 @@ export async function authenticate(
   next: NextFunction
 ) {
   try {
-    const staffId = callerStaffId(req);
+    const staffId = req.headers['x-staff-id'] as string;
 
     if (!staffId) {
-      throw new HttpError(401, 'Your session has expired. Log out and log in again.');
+      throw new HttpError(401, 'Authentication required');
     }
 
     const supabaseUrl = process.env.SUPABASE_URL;

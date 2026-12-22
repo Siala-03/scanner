@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import bcrypt from 'https://esm.sh/bcryptjs@2.4.3';
 import { cors, err, optionsResponse } from '../_shared/cors.ts';
-import { authenticate, authenticateOptional, requireRole } from '../_shared/auth.ts';
+import { authenticate, requireRole } from '../_shared/auth.ts';
 
 const admin = () => createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -69,23 +69,21 @@ Deno.serve(async (req: Request) => {
         return err('All fields are required', 400);
       }
 
-      // Who is asking: proven by their session token, not a staff id header.
-      const caller = await authenticateOptional(req);
-      const callerRole: string | null = caller?.staffRole ?? null;
-      const callerRestaurantId: string | null = caller?.restaurantId ?? null;
+      let callerRole: string | null = null;
+      let callerRestaurantId: string | null = null;
+      const staffId = req.headers.get('x-staff-id');
+      if (staffId) {
+        const { data: caller } = await db
+          .from('staff')
+          .select('role, restaurant_id')
+          .eq('id', staffId)
+          .maybeSingle();
+        callerRole = caller?.role ?? null;
+        callerRestaurantId = caller?.restaurant_id ?? null;
+      }
 
       const targetRestaurantId = restaurantId || callerRestaurantId;
       if (!targetRestaurantId) return err('restaurantId is required', 400);
-
-      // Without a login, only the first manager of a restaurant with no staff
-      // yet can be created; otherwise anyone could add a manager to any restaurant.
-      if (!callerRole) {
-        const { count } = await db
-          .from('staff')
-          .select('id', { count: 'exact', head: true })
-          .eq('restaurant_id', targetRestaurantId);
-        if ((count ?? 0) > 0) return err('Please log in as a manager to create an account', 403);
-      }
 
       if (callerRole === 'manager') {
         if (!['waiter', 'supervisor', 'kitchen'].includes(role)) {
