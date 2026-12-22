@@ -1341,6 +1341,73 @@ export async function fetchMovements(filters?: {
 }
 
 /**
+ * Every order and void stock movement between two times, newest first.
+ * Fetched in pages, so a long range is not cut off at the server's row limit.
+ */
+export async function fetchOrderMovementsInRange(fromIso: string, toIso: string): Promise<StockMovement[]> {
+  const restaurantId = getRestaurantId();
+  if (!restaurantId) return [];
+  const PAGE = 1000;
+  const all: StockMovement[] = [];
+  for (let start = 0; start < 50_000; start += PAGE) {
+    const { data, error } = await supabase
+      .from('stock_movements')
+      .select('*')
+      .eq('restaurant_id', restaurantId)
+      .in('type', ['sale', 'return'])
+      .gte('timestamp', fromIso)
+      .lte('timestamp', toIso)
+      .order('timestamp', { ascending: false })
+      .range(start, start + PAGE - 1);
+    if (error) { console.error('fetchOrderMovementsInRange error:', error); break; }
+    all.push(...(data || []).map(normalizeMovement));
+    if (!data || data.length < PAGE) break;
+  }
+  return all;
+}
+
+export interface OrderSummary {
+  orderNumber: string;
+  tableNumber: number | null;
+  waiterName: string | null;
+  status: string | null;
+  paymentStatus: string | null;
+}
+
+/** Table, waiter and status for the given order numbers, keyed by order number. */
+export async function fetchOrderSummaries(orderNumbers: string[]): Promise<Record<string, OrderSummary>> {
+  const restaurantId = getRestaurantId();
+  const numbers = Array.from(new Set(orderNumbers.filter(Boolean)));
+  if (!restaurantId || numbers.length === 0) return {};
+
+  const { data: orders, error } = await supabase
+    .from('orders')
+    .select('order_number, table_number, status, payment_status, assigned_waiter_id, created_by')
+    .eq('restaurant_id', restaurantId)
+    .in('order_number', numbers);
+  if (error || !orders) return {};
+
+  const staffIds = Array.from(new Set(orders.map((o: any) => o.assigned_waiter_id || o.created_by).filter(Boolean)));
+  const names: Record<string, string> = {};
+  if (staffIds.length) {
+    const { data: staff } = await supabase.from('staff').select('id, name').in('id', staffIds);
+    (staff || []).forEach((s: any) => { names[s.id] = s.name; });
+  }
+
+  const result: Record<string, OrderSummary> = {};
+  orders.forEach((o: any) => {
+    result[String(o.order_number)] = {
+      orderNumber: String(o.order_number),
+      tableNumber: o.table_number ?? null,
+      waiterName: names[o.assigned_waiter_id || o.created_by] ?? null,
+      status: o.status ?? null,
+      paymentStatus: o.payment_status ?? null,
+    };
+  });
+  return result;
+}
+
+/**
  * Convenience wrapper: fetch all stock movements for a single item, newest first.
  * Includes cost-change audit entries (reference = 'COST_CHANGE').
  */
