@@ -33,6 +33,8 @@ export interface OrderItem {
   modifiers?: string[];
   selectedModifiers?: SelectedModifier[];
   notes?: string;
+  /** Served as an accompaniment: 'free' (not charged) or 'charged' (menu price). */
+  accompaniment?: 'free' | 'charged';
   status: OrderItemStatus;
   startedAt?: string;
   completedAt?: string;
@@ -82,6 +84,7 @@ export interface CreateOrderInput {
     modifiers?: string[];
     selectedModifiers?: SelectedModifier[];
     notes?: string;
+    accompaniment?: 'free' | 'charged';
   }[];
   notes?: string;
   createdBy?: string;

@@ -43,7 +43,11 @@ interface CartEntry {
   quantity: number;
   unitPrice: number;
   notes: string;
+  /** Served as an accompaniment: 'free' is not charged, 'charged' is at menu price. */
+  accompaniment?: AccompanimentMode;
 }
+
+type AccompanimentMode = 'free' | 'charged';
 
 interface StaffOrderPageProps {
   restaurantName?: string;
@@ -482,6 +486,17 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
     });
   };
 
+  // Mark a cart line as an accompaniment, free or charged, or back to normal.
+  const setAccompaniment = (menuItemId: string, mode: AccompanimentMode | null) => {
+    setCart((prev) =>
+      prev.map((c) =>
+        c.menuItemId === menuItemId
+          ? { ...c, accompaniment: mode ?? undefined, unitPrice: mode === 'free' ? 0 : c.menuItem.price }
+          : c
+      )
+    );
+  };
+
   const updateQty = (menuItemId: string, delta: number) => {
     setCart((prev) =>
       prev
@@ -725,6 +740,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
         unitPrice: c.unitPrice,
         totalPrice: c.unitPrice * c.quantity,
         specialInstructions: c.notes || undefined,
+        accompaniment: c.accompaniment,
         requiresKitchen: cartItemNeedsKitchen(c),
         status: 'pending',
       }));
@@ -767,6 +783,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
           unitPrice: c.unitPrice,
           notes: c.notes || undefined,
           category: c.menuItem.category,
+          accompaniment: c.accompaniment,
           requiresKitchen: cartItemNeedsKitchen(c),
         })),
         notes: persistedNotes || undefined,
@@ -1551,6 +1568,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
             sharedTerminalMode={sharedTerminalMode}
             existingOrder={existingOrderForEntry}
             onUpdateQty={updateQty}
+            onSetAccompaniment={setAccompaniment}
             onNotesChange={setOrderNotes}
             onSelectedStaffIdChange={setSelectedStaffId}
             onSubmit={handleSubmit}
@@ -1590,6 +1608,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
               sharedTerminalMode={sharedTerminalMode}
               existingOrder={existingOrderForEntry}
               onUpdateQty={updateQty}
+              onSetAccompaniment={setAccompaniment}
               onNotesChange={setOrderNotes}
               onSelectedStaffIdChange={setSelectedStaffId}
               onSubmit={handleSubmit}
@@ -1670,6 +1689,7 @@ function CartPanel({
   sharedTerminalMode,
   existingOrder,
   onUpdateQty,
+  onSetAccompaniment,
   onNotesChange,
   onSelectedStaffIdChange,
   onSubmit,
@@ -1694,6 +1714,7 @@ function CartPanel({
   sharedTerminalMode: boolean;
   existingOrder: { id: string; items: Order['items'] } | null;
   onUpdateQty: (id: string, delta: number) => void;
+  onSetAccompaniment: (id: string, mode: AccompanimentMode | null) => void;
   onNotesChange: (v: string) => void;
   onSelectedStaffIdChange: (v: string) => void;
   onSubmit: () => void;
@@ -1772,7 +1793,32 @@ function CartPanel({
               <div key={entry.menuItemId} className="flex items-center gap-2">
                 <div className="flex-1 min-w-0">
                   <p className="truncate text-sm text-white">{entry.menuItemName}</p>
-                  <p className="text-xs text-slate-400">{formatPrice(entry.unitPrice)} each</p>
+                  <p className="text-xs text-slate-400">
+                    {entry.accompaniment === 'free' ? 'Accompaniment · free' : `${formatPrice(entry.unitPrice)} each`}
+                  </p>
+                  <div className="mt-1 inline-flex overflow-hidden rounded-md border border-slate-700 text-[10px] font-medium" title="Accompaniment">
+                    {([
+                      [null, 'Normal'],
+                      ['free', 'Acc. free'],
+                      ['charged', 'Acc. charged'],
+                    ] as const).map(([mode, label]) => {
+                      const active = (entry.accompaniment ?? null) === mode;
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => onSetAccompaniment(entry.menuItemId, mode)}
+                          className={`px-1.5 py-0.5 transition-colors ${
+                            active
+                              ? mode === 'free' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-200'
+                              : 'bg-slate-800 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button

@@ -419,6 +419,7 @@ export async function createOrder(order: CreateOrderInput): Promise<Order> {
     notes: item.notes || null,
     category: (item as any).category || null,
     requires_kitchen: (item as any).requiresKitchen ?? null,
+    ...(item.accompaniment ? { accompaniment: item.accompaniment } : {}),
     status: 'pending',
     round: 1,
   }));

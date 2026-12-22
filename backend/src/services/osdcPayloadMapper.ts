@@ -329,11 +329,15 @@ export function orderRowToOsdcTransaction(
   config: { tpin: string; bhfId: string },
   paymentType?: string,
 ): OsdcTransaction {
+  // Free lines (e.g. accompaniments served at no charge) carry no amount or
+  // tax, so they are left off the invoice; an all-free order is sent as is.
+  const priced = order.items.filter((it) => (Number(it.unitPrice) || 0) > 0);
+  const invoiceItems = priced.length > 0 ? priced : order.items;
   return {
     tin:   config.tpin,
     bhfId: config.bhfId,
     createdAt: new Date(),
-    items: order.items.map((it) => ({
+    items: invoiceItems.map((it) => ({
       quantity:      Number(it.quantity) || 1,
       unitPrice:     Number(it.unitPrice) || 0,
       name:          (it.menuItemName || it.name || 'Item').slice(0, 200),

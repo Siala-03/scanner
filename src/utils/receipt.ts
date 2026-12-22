@@ -244,7 +244,10 @@ export function orderToReceiptData(
   const items: ReceiptItemData[] = rawItems.filter((item: any) => item?.status !== 'cancelled').map((item: any) => {
     const quantity = Number(item.quantity ?? 1) || 1;
     const unitPrice = Number(item.unitPrice ?? item.unit_price ?? item.menuItem?.price ?? item.price ?? 0) || 0;
-    const name = item.menuItemName || item.menu_item_name || item.menuItem?.name || item.name || 'Item';
+    const baseName = item.menuItemName || item.menu_item_name || item.menuItem?.name || item.name || 'Item';
+    const name = item.accompaniment === 'free' ? `${baseName} (accompaniment, free)`
+      : item.accompaniment === 'charged' ? `${baseName} (accompaniment)`
+      : baseName;
     const totalPrice = Number(item.totalPrice ?? item.total_price ?? unitPrice * quantity) || 0;
     return {
       quantity,
