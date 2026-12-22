@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const jwtSecret = Deno.env.get('SUPABASE_JWT_SECRET');
+    const jwtSecret = (Deno.env.get('STAFF_JWT_SECRET') || Deno.env.get('SUPABASE_JWT_SECRET'));
     if (!jwtSecret) {
       return new Response(JSON.stringify({ error: 'Server configuration error' }), {
         status: 500,
@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
 
   // ── Refresh: swap a still-valid session token for a fresh one ────────────
   if (action === 'refresh') {
-    const jwtSecret = Deno.env.get('SUPABASE_JWT_SECRET');
+    const jwtSecret = (Deno.env.get('STAFF_JWT_SECRET') || Deno.env.get('SUPABASE_JWT_SECRET'));
     if (!jwtSecret) return json({ error: 'Server configuration error' }, 500);
     const claims = await verifyStaffToken(String(req.headers.get('x-staff-token') ?? body.token ?? ''), jwtSecret);
     if (!claims) return json({ error: 'Your session has expired. Log out and log in again.' }, 401);

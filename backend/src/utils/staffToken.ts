@@ -3,7 +3,7 @@ import type { Request } from 'express';
 
 /**
  * Who is calling: proven by the signed session token that the staff-login
- * Edge Function issues (HS256 with SUPABASE_JWT_SECRET, sent as
+ * Edge Function issues (HS256 with STAFF_JWT_SECRET, or SUPABASE_JWT_SECRET if unset, sent as
  * `Authorization: Bearer <token>`). A bare `x-staff-id` header proves nothing,
  * since staff ids can be read with the public key; it is accepted only while
  * STAFF_AUTH_ALLOW_LEGACY=true is set, during the rollout.
@@ -36,7 +36,7 @@ export function verifyStaffToken(token: string, secret: string): Record<string, 
 export function callerStaffId(req: Request): string | null {
   const auth = String(req.headers.authorization ?? '');
   const token = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
-  const secret = process.env.SUPABASE_JWT_SECRET;
+  const secret = process.env.STAFF_JWT_SECRET || process.env.SUPABASE_JWT_SECRET;
 
   // The anon key is also a JWT, but signed for role 'anon' with no staff id; it fails the sub check.
   if (token && secret) {

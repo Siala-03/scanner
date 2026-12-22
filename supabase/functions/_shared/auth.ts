@@ -7,7 +7,7 @@ export interface StaffContext {
 }
 
 // Who is calling: proven by the signed session token that staff-login issues
-// (HS256 with SUPABASE_JWT_SECRET, sent as `x-staff-token`). A bare
+// (HS256 with STAFF_JWT_SECRET, or SUPABASE_JWT_SECRET if unset, sent as `x-staff-token`). A bare
 // `x-staff-id` header proves nothing, since staff ids can be read with the
 // public key; it is accepted only while STAFF_AUTH_ALLOW_LEGACY=true is set,
 // for the short window while devices pick up the new app.
@@ -69,7 +69,7 @@ export async function authenticate(req: Request): Promise<StaffContext> {
   let staffId: string | null = null;
 
   if (token) {
-    const secret = Deno.env.get('SUPABASE_JWT_SECRET');
+    const secret = (Deno.env.get('STAFF_JWT_SECRET') || Deno.env.get('SUPABASE_JWT_SECRET'));
     if (!secret) throw Object.assign(new Error('Server configuration error'), { status: 500 });
     const claims = await verifyStaffToken(token, secret);
     if (!claims) throw unauthorized('Your session has expired. Log out and log in again.');
