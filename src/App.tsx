@@ -1210,6 +1210,8 @@ export function App() {
                 restaurantId={authUser?.restaurantId || localStorage.getItem('restaurantId') || undefined}
                 managerId={authUser?.id}
                 managerName={authUser?.name}
+                restaurantName={restaurantName}
+                receiptSettings={receiptSettings}
               />
             )}
             {managerPage === 'payment-cancellations' && (

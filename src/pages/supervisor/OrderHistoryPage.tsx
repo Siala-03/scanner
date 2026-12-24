@@ -11,6 +11,7 @@ import { VoidReasonModal } from '../../components/shared/VoidReasonModal';
 import type { RestaurantReceiptSettings } from '../../api/restaurants';
 import { fetchDailyTransactionVisibility, saveDailyTransactionVisibility } from '../../api/restaurants';
 import { buildReceiptHtml, orderToReceiptData, printReceipt, buildKitchenTicketHtml, printKitchenTicket, buildSplitRecordHtml } from '../../utils/receipt';
+import { printSplitReceipts } from '../../utils/splitPrint';
 import { fetchSplitFamily } from '../../api/splitBills';
 import { downloadCsv, buildOrdersCsv } from '../../utils/csv';
 import { revenueAmount } from '../../utils/payments';
@@ -336,6 +337,15 @@ export function OrderHistoryPage({ onBack, existingOrders, restaurantName = '', 
           children,
         })))
         .catch((err) => alert(err?.message || 'Could not print the record copy.'));
+      return;
+    }
+    // One guest's split: print it as its own receipt, paid or not.
+    if ((order as any).split_parent_id ?? (order as any).splitParentId) {
+      try {
+        printSplitReceipts([order], { ...receiptSettings, restaurantName });
+      } catch {
+        alert('Could not open print window. Please allow pop-ups in your browser.');
+      }
       return;
     }
     const rawItems = Array.isArray(order.items)

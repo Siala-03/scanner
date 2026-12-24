@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircleIcon, RefreshCwIcon, ScissorsIcon, XCircleIcon } from 'lucide-react';
+import { CheckCircleIcon, PrinterIcon, RefreshCwIcon, ScissorsIcon, XCircleIcon } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { fetchOrderById } from '../../api/orders';
 import {
@@ -10,11 +10,15 @@ import {
 } from '../../api/splitBills';
 import { itemsOf } from '../../utils/orderItems';
 import { formatPrice } from '../../utils/currency';
+import { printAllSplitReceipts, printSplitRecordCopy } from '../../utils/splitPrint';
+import type { RestaurantReceiptSettings } from '../../api/restaurants';
 
 interface SplitRequestsPanelProps {
   restaurantId?: string;
   managerId?: string;
   managerName?: string;
+  restaurantName?: string;
+  receiptSettings?: RestaurantReceiptSettings;
 }
 
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -35,7 +39,11 @@ function sharePreview(order: any, request: SplitRequest) {
   });
 }
 
-export function SplitRequestsPanel({ restaurantId, managerId, managerName }: SplitRequestsPanelProps) {
+export function SplitRequestsPanel({ restaurantId, managerId, managerName, restaurantName, receiptSettings }: SplitRequestsPanelProps) {
+  // Splits approved here this session, so their bills can be printed straight away.
+  const [approved, setApproved] = useState<{ requestId: string; orderId: string; label: string }[]>([]);
+  const printCtx = { ...(receiptSettings ?? {}), restaurantName };
+  const runPrint = (job: Promise<void>) => job.catch((err: any) => alert(err?.message || 'Could not print. Please allow pop-ups.'));
   const [requests, setRequests] = useState<SplitRequest[]>([]);
   const [orders, setOrders] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
@@ -91,6 +99,9 @@ export function SplitRequestsPanel({ restaurantId, managerId, managerName }: Spl
     try {
       await approveSplitRequest(req, { managerId, pin });
       say(req.id, 'ok', 'Approved. The separate bills are now on the payment screen.');
+      const o = orders[req.order_id];
+      const label = `#${o?.order_number ?? req.order_id.slice(-6).toUpperCase()}${o?.table_number ? ` · Table ${o.table_number}` : ''} · ${req.shares?.length ?? 0} bills`;
+      setApproved((prev) => [{ requestId: req.id, orderId: req.order_id, label }, ...prev.filter((a) => a.requestId !== req.id)]);
       setRequests((prev) => prev.filter((r) => r.id !== req.id));
     } catch (err: any) {
       const text = err?.message || 'Could not approve the split.';
@@ -141,6 +152,35 @@ export function SplitRequestsPanel({ restaurantId, managerId, managerName }: Spl
           <RefreshCwIcon className="w-3.5 h-3.5" /> Refresh
         </button>
       </div>
+
+      {approved.length > 0 && (
+        <div className="space-y-2">
+          {approved.map((a) => (
+            <div key={a.requestId} className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2">
+              <CheckCircleIcon className="w-4 h-4 text-emerald-300" />
+              <span className="mr-auto text-sm text-emerald-100">Split approved: {a.label}</span>
+              <button
+                onClick={() => void runPrint(printAllSplitReceipts(a.orderId, printCtx))}
+                className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+              >
+                <PrinterIcon className="w-3.5 h-3.5" /> Print split bills
+              </button>
+              <button
+                onClick={() => void runPrint(printSplitRecordCopy(a.orderId, printCtx))}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-600 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+              >
+                <PrinterIcon className="w-3.5 h-3.5" /> Record copy
+              </button>
+              <button
+                onClick={() => setApproved((prev) => prev.filter((x) => x.requestId !== a.requestId))}
+                className="text-xs text-slate-400 hover:text-slate-200"
+              >
+                Dismiss
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {loadError && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">{loadError}</div>

@@ -1023,15 +1023,15 @@ export function PaymentApprovalPanel({ restaurantId, restaurantName, restaurantI
                       <div className="flex gap-2 mb-2">
                         <button
                           onClick={() => void handlePrintAllSplits(order)}
-                          className="flex-1 py-1.5 rounded-lg border border-slate-600 hover:bg-slate-700 text-slate-300 text-xs transition-colors flex items-center justify-center gap-1.5"
+                          className="flex-1 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition-colors flex items-center justify-center gap-1.5"
                         >
-                          <PrinterIcon className="w-3 h-3" /> All bills
+                          <PrinterIcon className="w-3.5 h-3.5" /> Print split bills
                         </button>
                         <button
                           onClick={() => void handlePrintRecordCopy(order)}
-                          className="flex-1 py-1.5 rounded-lg border border-slate-600 hover:bg-slate-700 text-slate-300 text-xs transition-colors flex items-center justify-center gap-1.5"
+                          className="flex-1 py-2 rounded-lg border border-slate-600 hover:bg-slate-700 text-slate-200 text-sm transition-colors flex items-center justify-center gap-1.5"
                         >
-                          <PrinterIcon className="w-3 h-3" /> Record copy
+                          <PrinterIcon className="w-3.5 h-3.5" /> Record copy
                         </button>
                         <button
                           onClick={() => openUndo(order)}
