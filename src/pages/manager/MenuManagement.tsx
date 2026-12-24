@@ -22,7 +22,7 @@ import { formatPrice } from '../../utils/currency';
 import { useMenu } from '../../hooks/useMenu';
 import { exportMenuToCsv, exportMenuToJson, importMenuFromFile, saveCustomMenu, downloadMenuTemplate } from '../../utils/menuImportExport';
 import { fetchInventory, updateInventoryRecord as apiUpdateInventoryRecord } from '../../api/inventory';
-import { deleteMenuItem as apiDeleteMenuItem, logMenuPriceChange } from '../../api/menu';
+import { deleteMenuItem as apiDeleteMenuItem, logMenuPriceChange, updateMenuItem as apiUpdateMenuItem } from '../../api/menu';
 
 // Default categories with emojis from dummy data
 const defaultCategories: MenuCategoryInfo[] = [
@@ -336,6 +336,24 @@ export function MenuManagement() {
     }
   };
 
+  // Accompaniment: free on a bill's first order, charged when added later.
+  // Saves just this item (not the whole menu).
+  const [accompanimentBusy, setAccompanimentBusy] = useState<string | null>(null);
+  const handleToggleAccompaniment = async (item: MenuItem) => {
+    setAccompanimentBusy(item.id);
+    try {
+      await apiUpdateMenuItem(item.id, { isAccompaniment: !item.isAccompaniment } as any);
+      await refresh();
+    } catch (err: any) {
+      const msg = String(err?.message ?? '');
+      alert(/is_accompaniment/.test(msg)
+        ? 'Accompaniments need a database update first (migration 088).'
+        : msg || 'Could not update the item.');
+    } finally {
+      setAccompanimentBusy(null);
+    }
+  };
+
   const performDeleteItems = async (itemIds: string[]) => {
     if (itemIds.length === 0) return;
 
@@ -644,6 +662,11 @@ export function MenuManagement() {
                           Unavailable
                         </Badge>
                     }
+                      {item.isAccompaniment &&
+                    <Badge variant="ready" size="sm">
+                          Accompaniment
+                        </Badge>
+                    }
                     </div>
                   </div>
 
@@ -657,6 +680,24 @@ export function MenuManagement() {
                     </span>
                     <span>{item.prepTime} min prep</span>
                   </div>
+
+                  {/* Accompaniment: free on a bill's first order, charged when added later */}
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleAccompaniment(item)}
+                    disabled={accompanimentBusy === item.id}
+                    title="Free on a bill's first order, charged when added to the same bill later"
+                    className={`w-full flex items-center justify-between text-xs px-2.5 py-1.5 rounded-md mb-3 border transition-colors disabled:opacity-50 ${
+                      item.isAccompaniment
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                        : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <span>Accompaniment {item.isAccompaniment ? '· free on first order' : ''}</span>
+                    <span className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${item.isAccompaniment ? 'bg-emerald-500' : 'bg-slate-600'}`}>
+                      <span className={`inline-block h-3 w-3 rounded-full bg-white transition-transform ${item.isAccompaniment ? 'translate-x-3.5' : 'translate-x-0.5'}`} />
+                    </span>
+                  </button>
 
                   {/* Stock indicator */}
                   {invMap[item.id] ? (

@@ -45,6 +45,8 @@ interface CartEntry {
   notes: string;
   /** Served as an accompaniment: 'free' is not charged, 'charged' is at menu price. */
   accompaniment?: AccompanimentMode;
+  /** Set automatically from the menu (not changed by staff), so it is re-decided when the order is sent. */
+  accompanimentAuto?: boolean;
 }
 
 type AccompanimentMode = 'free' | 'charged';
@@ -482,7 +484,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
           // Accompaniments are free on a table's first order and charged when added later.
           unitPrice: item.isAccompaniment && !existingOrderForEntry ? 0 : item.price,
           notes: '',
-          ...(item.isAccompaniment ? { accompaniment: (existingOrderForEntry ? 'charged' : 'free') as AccompanimentMode } : {}),
+          ...(item.isAccompaniment ? { accompaniment: (existingOrderForEntry ? 'charged' : 'free') as AccompanimentMode, accompanimentAuto: true } : {}),
         },
       ];
     });
@@ -493,7 +495,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
     setCart((prev) =>
       prev.map((c) =>
         c.menuItemId === menuItemId
-          ? { ...c, accompaniment: mode ?? undefined, unitPrice: mode === 'free' ? 0 : c.menuItem.price }
+          ? { ...c, accompaniment: mode ?? undefined, accompanimentAuto: false, unitPrice: mode === 'free' ? 0 : c.menuItem.price }
           : c
       )
     );
@@ -690,7 +692,7 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
     setOrderSyncError(null);
 
     try {
-      const checkoutCart = [...cart];
+      let checkoutCart = [...cart];
       const visibleNotes = [
         selectedStaffName ? `Waiter: ${selectedStaffName}` : '',
         orderNotes.trim(),
@@ -731,6 +733,16 @@ export function StaffOrderPage({ restaurantName, restaurantInfo, staffName, shar
           if (allowMergeToOpenTab) mergeIntoOrderId = candidate.id;
         }
       }
+
+      // Accompaniments are free on a bill's first order and charged when added
+      // to an existing bill. Decided now, when it is known whether this order
+      // goes onto an open bill; lines staff changed by hand keep their choice.
+      const isAdditionToBill = !!mergeIntoOrderId;
+      checkoutCart = checkoutCart.map((c) =>
+        c.accompaniment && c.accompanimentAuto
+          ? { ...c, accompaniment: isAdditionToBill ? 'charged' : 'free', unitPrice: isAdditionToBill ? c.menuItem.price : 0 }
+          : c
+      );
 
       // Build receipt from cart immediately — no need to wait for the server
       const nowIso = new Date().toISOString();
