@@ -332,14 +332,18 @@ export function MenuManagement() {
       item
     );
     
-    // Save to backend
+    // Save just this item (re-uploading the whole menu was slow and cleared images).
+    const target = updatedItems.find((item) => item.id === itemId);
+    if (!target) return;
     saveCustomMenu(updatedItems);
     setIsSaving(true);
     try {
-      await saveMenu(updatedItems);
+      await apiUpdateMenuItem(itemId, { isAvailable: target.isAvailable } as any);
       await refresh();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to update item:', err);
+      alert(`Could not update "${target.name}": ${err?.message || 'unknown error'}`);
+      await refresh().catch(() => undefined);
     } finally {
       setIsSaving(false);
     }
