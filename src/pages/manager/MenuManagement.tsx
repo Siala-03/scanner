@@ -22,7 +22,7 @@ import { formatPrice } from '../../utils/currency';
 import { useMenu } from '../../hooks/useMenu';
 import { exportMenuToCsv, exportMenuToJson, importMenuFromFile, saveCustomMenu, downloadMenuTemplate } from '../../utils/menuImportExport';
 import { fetchInventory, updateInventoryRecord as apiUpdateInventoryRecord } from '../../api/inventory';
-import { deleteMenuItem as apiDeleteMenuItem, logMenuPriceChange, updateMenuItem as apiUpdateMenuItem } from '../../api/menu';
+import { deleteMenuItem as apiDeleteMenuItem, logMenuPriceChange, updateMenuItem as apiUpdateMenuItem, createMenuItem as apiCreateMenuItem } from '../../api/menu';
 
 // Default categories with emojis from dummy data
 const defaultCategories: MenuCategoryInfo[] = [
@@ -72,6 +72,8 @@ export function MenuManagement() {
 
   // Use backend items if available, otherwise fall back to initial
   const menuItemsState = useMemo(() => backendMenuItems || [], [backendMenuItems]);
+  // Which item's accompaniment switch is saving (hooks must stay above the early returns).
+  const [accompanimentBusy, setAccompanimentBusy] = useState<string | null>(null);
   
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -289,15 +291,20 @@ export function MenuManagement() {
     }
 
     // Price audit: who set the starting price, or changed it (e.g. corkage per bottle).
-    const savedId = editingItem ? editingItem.id : updatedItems[0].id;
+    let savedId = editingItem ? editingItem.id : updatedItems[0].id;
     const newPrice = Number(itemData.price ?? editingItem?.price ?? 0);
     const priceChanged = !editingItem || Number(editingItem.price) !== newPrice;
 
-    // Save locally then sync backend
+    // Save just this item (re-uploading the whole menu was slow and wiped images).
     saveCustomMenu(updatedItems);
     setIsSaving(true);
     try {
-      await saveMenu(updatedItems);
+      if (editingItem) {
+        await apiUpdateMenuItem(editingItem.id, itemData as any);
+      } else {
+        const created: any = await apiCreateMenuItem(updatedItems[0] as any);
+        if (created?.id) savedId = created.id;
+      }
       if (priceChanged) {
         await logMenuPriceChange({
           menuItemId: savedId,
@@ -307,8 +314,10 @@ export function MenuManagement() {
         });
       }
       await refresh();
-    } catch (err) {
-      console.error('Failed to save menu:', err);
+    } catch (err: any) {
+      console.error('Failed to save menu item:', err);
+      alert(`Could not save "${itemData.name || editingItem?.name || 'item'}": ${err?.message || 'unknown error'}`);
+      await refresh().catch(() => undefined);
     } finally {
       setIsSaving(false);
     }
@@ -338,7 +347,6 @@ export function MenuManagement() {
 
   // Accompaniment: free on a bill's first order, charged when added later.
   // Saves just this item (not the whole menu).
-  const [accompanimentBusy, setAccompanimentBusy] = useState<string | null>(null);
   const handleToggleAccompaniment = async (item: MenuItem) => {
     setAccompanimentBusy(item.id);
     try {
